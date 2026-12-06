@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Kadr</AssemblyName>
+    <RootNamespace>Kadr</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>kadr.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>Kadr</Product>
+    <Description>Capture d'écran style Lightshot, en mieux</Description>
+    <TieredPGO>true</TieredPGO>
+    <!-- WPF : la gestion DPI par écran vient du manifeste -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Kadr est en français : inutile d'embarquer les traductions du framework dans les autres langues -->
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+    <!-- L'installateur (Setup) et sa sortie (dist) sont des projets à part -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Setup\**;dist\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <!-- Publication pour l'installateur : précompilation (démarrage plus rapide), sauf la très grosse
+       projection du SDK Windows qui sert seulement à l'OCR et doublerait de taille. -->
+  <ItemGroup>
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
+
+</Project>

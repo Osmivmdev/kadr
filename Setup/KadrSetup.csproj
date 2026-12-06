@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Installateur de Kadr. Il vise le .NET Framework 4.8, présent d'office dans Windows 10 et 11 :
+    l'installateur démarre partout sans rien installer d'autre. Kadr lui-même (net10) est embarqué
+    en version autonome, collé à la fin de cet exe par build-installer.ps1.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>KadrSetup</AssemblyName>
+    <RootNamespace>KadrSetup</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\kadr.ico</ApplicationIcon>
+    <!-- 64 bits sur un Windows 64 bits : bon dossier Program Files et bonne vue du registre -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Version>0.1.0</Version>
+    <Product>Kadr</Product>
+    <Company>Kadr</Company>
+    <!-- Nom affiché par Windows, notamment dans la demande de droits administrateur -->
+    <AssemblyTitle>Installation de Kadr</AssemblyTitle>
+    <Description>Installation de Kadr</Description>
+    <Copyright>Kadr</Copyright>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+
+</Project>
