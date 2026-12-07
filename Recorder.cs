@@ -71,7 +71,12 @@ namespace Kadr
                 if (!prepared.CanTranscode) throw new InvalidOperationException("Encodage vidéo impossible : " + prepared.FailureReason);
                 await prepared.TranscodeAsync();
             });
+            // Une panne de l'encodeur doit se voir tout de suite dans le journal, pas seulement à l'arrêt.
+            _transcode.ContinueWith(t => Log.Write("Encodeur vidéo en échec : " + t.Exception?.GetBaseException()), TaskContinuationOptions.OnlyOnFaulted);
         }
+
+        /// <summary>L'encodeur a échoué (le fichier ne pourra pas être écrit).</summary>
+        public bool Failed => _transcode.IsFaulted;
 
         void OnSampleRequested(MediaStreamSource sender, MediaStreamSourceSampleRequestedEventArgs args)
         {
@@ -180,11 +185,11 @@ namespace Kadr
 
             _frame = new ZoneFrame(_zone);
             _bar = new FloatingPill(_zone, kind == RecordKind.Video ? "Enregistrement vidéo" : "Enregistrement GIF", "00:00", Icons.Record);
-            var pause = PillButton(Icons.Timer, "Pause");
+            var pause = PillButton(Icons.Pause, "Pause");
             pause.Click += (o, e) => TogglePause(pause);
-            var stop = PillButton(null, "Terminer");
+            var stop = PillButton(null, "Terminer et enregistrer le fichier (ou de nouveau le raccourci)");
             stop.Click += (o, e) => Stop();
-            var cancel = PillButton(Icons.Close, "Annuler");
+            var cancel = PillButton(Icons.Close, "Annuler : rien n'est enregistré");
             cancel.Click += (o, e) => Cancel();
             _bar.Buttons.Children.Add(pause);
             _bar.Buttons.Children.Add(stop);
@@ -195,15 +200,19 @@ namespace Kadr
 
         static Button PillButton(string icon, string tip)
         {
-            object content;
             if (icon == null)
             {
-                var sq = new Rectangle { Width = 11, Height = 11, RadiusX = 2.5, RadiusY = 2.5 };
-                sq.SetResourceReference(Shape.FillProperty, "KadrDanger");
-                content = sq;
+                // Bouton principal : carré rouge + « Terminer »
+                var sq = new Rectangle { Width = 10, Height = 10, RadiusX = 2.5, RadiusY = 2.5, Fill = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+                var sp = new StackPanel { Orientation = Orientation.Horizontal };
+                sp.Children.Add(sq);
+                sp.Children.Add(new TextBlock { Text = "Terminer", Margin = new Thickness(7, 0, 0, 0), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+                var main = new Button { Content = sp, ToolTip = tip, Height = 32, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(4, 0, 4, 0) };
+                main.SetResourceReference(FrameworkElement.StyleProperty, "KadrActionButton");
+                main.SetResourceReference(Control.BackgroundProperty, "KadrDanger");
+                return main;
             }
-            else content = Icons.Make(icon, 16);
-            var b = new Button { Content = content, ToolTip = tip, Width = 32, Height = 32 };
+            var b = new Button { Content = Icons.Make(icon, 16), ToolTip = tip, Width = 32, Height = 32 };
             b.SetResourceReference(FrameworkElement.StyleProperty, "KadrIconButton");
             return b;
         }
@@ -282,7 +291,8 @@ namespace Kadr
                 var size = new FileInfo(_path).Length;
                 Log.Write($"Enregistrement terminé : {_frames} images ({_dropped} sautées), {end / 1000.0:0.0} s, {size / 1024} Ko");
                 string detail = $"{_zone.Width} × {_zone.Height} px · {TimeSpan.FromMilliseconds(end):mm\\:ss} · {FormatSize(size)}";
-                ResultWindow.ShowFile(_path, _kind == RecordKind.Video ? "Vidéo enregistrée" : "GIF enregistré", detail);
+                Finished?.Invoke(_path, _frames, end);
+                if (ShowResult) ResultWindow.ShowFile(_path, _kind == RecordKind.Video ? "Vidéo enregistrée" : "GIF enregistré", detail);
             }
             catch (Exception ex)
             {
@@ -290,11 +300,17 @@ namespace Kadr
                 Current = null;
                 Log.Write("Finalisation de l'enregistrement : " + ex);
                 Toast.Show("Enregistrement perdu", ex.Message);
+                Finished?.Invoke(null, _frames, end);
             }
         }
 
+        /// <summary>Pour les essais : fichier écrit (null en cas d'échec), images, durée en ms.</summary>
+        internal static event Action<string, int, long> Finished;
+        internal static bool ShowResult = true;
+
         public void Cancel()
         {
+            Log.Write($"Enregistrement annulé après {Elapsed.TotalSeconds:0.0} s ({_frames} images)");
             _stop = true;
             _thread?.Join(2000);
             _tick.Stop();

@@ -162,7 +162,7 @@ namespace Kadr
             items.Children.Add(Item(Icons.Clock, "Historique…", "", app.ShowHistory));
             items.Children.Add(Item(Icons.Folder, "Ouvrir le dossier des captures", "", TrayIcon.OpenFolder));
             items.Children.Add(Sep());
-            items.Children.Add(Item(Icons.Gear, "Réglages…", "", () => app.ShowSettings()));
+            items.Children.Add(Item(Icons.Gear, "Réglages…", Key(HotkeyIds.Settings), () => app.ShowSettings()));
             items.Children.Add(Item(Icons.Power, "Quitter Kadr", "", app.Quit));
 
             Card = new Border

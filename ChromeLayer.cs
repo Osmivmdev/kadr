@@ -184,7 +184,9 @@ namespace Kadr
             CaptureMode.Video => "Vidéo : tracez la zone à enregistrer (ou cliquez sur une fenêtre)  ·  Échap : quitter",
             CaptureMode.Gif => "GIF : tracez la zone à enregistrer (ou cliquez sur une fenêtre)  ·  Échap : quitter",
             CaptureMode.Recipe => $"« {_v.PendingRecipe?.Name} » : tracez la zone, la recette se lance aussitôt  ·  Échap : quitter",
-            _ => "Glissez pour sélectionner  ·  Clic : fenêtre  ·  Ctrl+A : écran entier  ·  C : copier la couleur  ·  Échap : quitter"
+            _ => _v.AutoWindows
+                ? "Glissez pour sélectionner  ·  Clic : fenêtre  ·  W : fenêtres auto  ·  Ctrl+A : écran entier  ·  C : copier la couleur  ·  Échap : quitter"
+                : "Glissez pour sélectionner  ·  W : fenêtres auto  ·  Ctrl+A : écran entier  ·  C : copier la couleur  ·  Échap : quitter"
         };
 
         void DrawHint(DrawingContext dc)
@@ -196,7 +198,7 @@ namespace Kadr
             var cursor = new Point(_v.CursorPx.X / _v.Scale, _v.CursorPx.Y / _v.Scale);
             var zone = r;
             zone.Inflate(40, 60);
-            if (zone.Contains(cursor)) r.Y = mon.Bottom - 18 - h - 48;
+            if (zone.Contains(cursor)) r.Y = mon.Bottom - h - 130; // au-dessus de la barre du bas
             dc.DrawRoundedRectangle(_panelBg, _panelPen, r, h / 2, h / 2);
             dc.DrawText(ft, new Point(r.X + 18, r.Y + 9));
         }
@@ -207,6 +209,15 @@ namespace Kadr
             var ft = Text(message, 14, Theme.OnAccent);
             double w = ft.Width + 40, h = ft.Height + 22;
             var r = new Rect(mon.Left + (mon.Width - w) / 2, mon.Top + mon.Height * 0.42, w, h);
+            // Avec une zone : au centre de la zone, loin des barres d'outils qui la bordent
+            if (_v.Selection is Rect s && s.Width > 0)
+            {
+                double k = _v.Scale;
+                var sel = new Rect(s.X / k, s.Y / k, s.Width / k, s.Height / k);
+                mon = _v.MonitorDip(new Point(s.X + s.Width / 2, s.Y + s.Height / 2));
+                r.X = Math.Clamp(sel.X + (sel.Width - w) / 2, mon.Left + 8, Math.Max(mon.Left + 8, mon.Right - w - 8));
+                r.Y = Math.Clamp(sel.Y + (sel.Height - h) / 2, mon.Top + 8, Math.Max(mon.Top + 8, mon.Bottom - h - 8));
+            }
             dc.DrawRoundedRectangle(_flashBg, null, r, h / 2, h / 2);
             dc.DrawText(ft, new Point(r.X + 20, r.Y + 11));
         }

@@ -19,7 +19,7 @@
     <!-- 64 bits sur un Windows 64 bits : bon dossier Program Files et bonne vue du registre -->
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>Kadr</Product>
     <Company>Kadr</Company>
     <!-- Nom affiché par Windows, notamment dans la demande de droits administrateur -->

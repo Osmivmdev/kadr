@@ -152,13 +152,16 @@ namespace Kadr
         {
             string conflict = HotkeyManager.FindConflictingApp();
             string forceStatus = conflict == null
-                ? "Kadr passe devant ShareX, Lightshot et les autres applis qui utilisent la touche."
-                : (_s.ForcePrintScreen ? $"{conflict} est ouvert : Kadr passe devant lui pour Impr. écran." : $"{conflict} est ouvert et garde sûrement Impr. écran.");
+                ? "Kadr est le seul à utiliser la touche, avec ou sans Ctrl, Maj, Alt ou Win : ni Windows ni ShareX, Lightshot… ne la reçoivent."
+                : (_s.ForcePrintScreen ? $"{conflict} est ouvert : il ne reçoit plus la touche, Kadr est le seul à l'utiliser." : $"{conflict} est ouvert et garde sûrement Impr. écran.");
             Add(Ui.Group(
                 Ui.Row("Ouvrir Kadr au démarrage de Windows", "Kadr attend discrètement dans la zone de notification.",
                        Ui.Switch(TrayIcon.IsStartupEnabled(), on => { TrayIcon.SetStartup(on); })),
-                Ui.Row("Impr. écran ouvre toujours Kadr", forceStatus,
-                       Ui.Switch(_s.ForcePrintScreen, on => { _s.ForcePrintScreen = on; Changed(hotkeys: true); Dispatcher.BeginInvoke(new Action(Rebuild)); }))));
+                Ui.Row("Impr. écran est réservée à Kadr", forceStatus,
+                       Ui.Switch(_s.ForcePrintScreen, on => { _s.ForcePrintScreen = on; Changed(hotkeys: true); Dispatcher.BeginInvoke(new Action(Rebuild)); })),
+                Ui.Row("Win+Maj+S ouvre Kadr", "L'Outil Capture de Windows ne s'ouvre plus avec ce raccourci, tant que Kadr tourne.",
+                       Ui.Switch(_s.ReplaceWinShiftS, on => { _s.ReplaceWinShiftS = on; Changed(hotkeys: true); }))));
+            Add(Ui.Note("Exception imposée par Windows : quand une fenêtre lancée en administrateur est au premier plan, ces touches lui reviennent."));
 
             Add(Ui.Caption("Après la capture"));
             Add(Ui.Group(
@@ -341,6 +344,10 @@ namespace Kadr
             Add(Ui.Group(
                 Ui.Row("Lancer une recette", null, Ui.Keycap("1 à 9")),
                 Ui.Row("Masquer les infos sensibles", null, Ui.Keycap("M")),
+                Ui.Row("Déplacer une flèche, un trait, un texte…", "Glissez-le, quel que soit l'outil choisi.", Ui.Keycap("Glisser")),
+                Ui.Row("Supprimer l'élément choisi", null, Ui.Keycap("Suppr")),
+                Ui.Row("Pipette (prendre une couleur sur la capture)", null, Ui.Keycap("I")),
+                Ui.Row("Sélection automatique des fenêtres", "Avant de tracer la zone.", Ui.Keycap("W")),
                 Ui.Row("Capture avec défilement de la zone", null, Ui.Keycap("Ctrl+D")),
                 Ui.Row("Enregistrer la zone en vidéo, en GIF", null, Ui.Keycap("Ctrl+R · Ctrl+G")),
                 Ui.Row("Réglages", null, Ui.Keycap("Ctrl+,"))));
@@ -348,6 +355,10 @@ namespace Kadr
 
         void CaptureAndVideo()
         {
+            Add(Ui.Group(
+                Ui.Row("Sélection automatique des fenêtres", "Au survol, la fenêtre sous la souris est proposée ; un clic la capture. Touche W dans l'écran de capture.",
+                       Ui.Switch(_s.AutoDetectWindows, on => { _s.AutoDetectWindows = on; Changed(); }))));
+            Add(Ui.Caption("Vidéo et GIF"));
             Add(Ui.Group(
                 Ui.Row("Vidéo : images par seconde", "60 est plus fluide, 30 donne des fichiers plus légers.",
                        Ui.Segmented(new[] { "30", "60" }, _s.VideoFps >= 50 ? 1 : 0, i => { _s.VideoFps = i == 1 ? 60 : 30; Changed(); })),
@@ -508,7 +519,8 @@ namespace Kadr
                 Ui.Row("Clés d'API, jetons et mots de passe", "sk-…, ghp_…, AKIA…, « mot de passe : … »", Ui.Switch(_s.RedactKeys, on => { _s.RedactKeys = on; Changed(); })),
                 Ui.Row("Numéros de carte bancaire", "Vérifiés par leur clé de contrôle.", Ui.Switch(_s.RedactCards, on => { _s.RedactCards = on; Changed(); })),
                 Ui.Row("IBAN", null, Ui.Switch(_s.RedactIban, on => { _s.RedactIban = on; Changed(); })),
-                Ui.Row("Numéros de téléphone", null, Ui.Switch(_s.RedactPhones, on => { _s.RedactPhones = on; Changed(); }))));
+                Ui.Row("Numéros de téléphone", "+33 6…, 06 12…, « Tél. : … », numéros internationaux", Ui.Switch(_s.RedactPhones, on => { _s.RedactPhones = on; Changed(); })),
+                Ui.Row("Identité et connexion", "N° de sécurité sociale, date de naissance, adresse, identifiant, adresse IP", Ui.Switch(_s.RedactIdentity, on => { _s.RedactIdentity = on; Changed(); }))));
             Add(Ui.Note("La détection se fait sur ce PC, avec la reconnaissance de texte de Windows : rien n'est envoyé pour l'analyse. "
                       + "Dans l'écran de capture, la touche M masque tout de suite, et vous pouvez annuler avec Ctrl+Z."));
         }

@@ -644,7 +644,7 @@ namespace KadrSetup
             var notes = new List<string>();
             bool warn = false;
             if (o.MakeDefault)
-                notes.Add(_conflict != null ? $"Impr. écran ouvre Kadr, même avec {_conflict} ouvert." : "Impr. écran ouvre Kadr, même si une autre appli l'utilise.");
+                notes.Add(_conflict != null ? $"Impr. écran et Win+Maj+S ouvrent Kadr, même avec {_conflict} ouvert." : "Impr. écran et Win+Maj+S ouvrent Kadr : l'Outil Capture de Windows ne s'ouvre plus avec ces touches.");
             else if (_conflict != null)
             {
                 notes.Add($"{_conflict} garde Impr. écran. En attendant, Ctrl+Alt+K lance une capture avec Kadr.");

@@ -118,7 +118,7 @@
                 </Border>
                 <StackPanel>
                   <TextBlock Style="{StaticResource ItemTitle}" FontWeight="SemiBold" Text="Infos sensibles masquées"/>
-                  <TextBlock Style="{StaticResource ItemDesc}" Text="E-mails, clés d'API, cartes et IBAN pixellisés avant la copie."/>
+                  <TextBlock Style="{StaticResource ItemDesc}" Text="E-mails, téléphones, mots de passe, cartes, IBAN… pixellisés avant la copie."/>
                 </StackPanel>
               </DockPanel>
               <DockPanel>
@@ -174,8 +174,8 @@
                 <DockPanel Margin="14,10,12,10">
                   <CheckBox x:Name="OptDefault" DockPanel.Dock="Right" Style="{StaticResource MacSwitch}"/>
                   <StackPanel Margin="0,0,14,0">
-                    <TextBlock Style="{StaticResource ItemTitle}" Text="Impr. écran ouvre toujours Kadr"/>
-                    <TextBlock x:Name="DefaultDesc" Style="{StaticResource ItemDesc}" Text="Même si ShareX, Lightshot ou l'Outil Capture utilisent la touche : Kadr passe devant."/>
+                    <TextBlock Style="{StaticResource ItemTitle}" Text="Impr. écran et Win+Maj+S réservées à Kadr"/>
+                    <TextBlock x:Name="DefaultDesc" Style="{StaticResource ItemDesc}" Text="Ni l'Outil Capture de Windows, ni ShareX ou Lightshot ne les reçoivent plus."/>
                   </StackPanel>
                 </DockPanel>
                 <Border Style="{StaticResource RowSep}"/>

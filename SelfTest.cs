@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -103,6 +104,7 @@ namespace Kadr
                 Check(text != null && !text.Contains("kd_live", StringComparison.OrdinalIgnoreCase), "la clé d'API floutée à la main n'est plus lisible");
 
                 TestRedaction(cap, settings, outDir);
+                TestEditing(cap, settings, outDir);
 
                 Section("5. Historique");
                 Wait(ImageActions.SaveToHistoryAsync(export, new DateTime(2026, 12, 6, 14, 32, 5)));
@@ -149,17 +151,30 @@ namespace Kadr
 
         // ------------------------------------------------------------------ masquage automatique
 
+        /// <summary>Emplacement exact (pixels de l'écran de démonstration) de chaque info sensible dessinée.</summary>
+        static readonly List<(string Name, Rect Box)> SensitiveBoxes = new List<(string, Rect)>();
+
+        /// <summary>Toute la boîte de la valeur est-elle sous une zone pixellisée ? (points tous les 2 pixels)</summary>
+        static bool Covered(Rect box, List<Rect> masks)
+        {
+            for (double y = box.Top + 1; y < box.Bottom - 1; y += 2)
+                for (double x = box.Left + 1; x < box.Right - 1; x += 2)
+                    if (!masks.Any(m => m.Contains(x, y))) return false;
+            return true;
+        }
+
         static void TestRedaction(CaptureResult cap, AppSettings settings, string outDir)
         {
             Section("4. Masquage automatique des infos sensibles");
             int lineNo = 0;
-            OcrLine Line(params string[] words)
+            OcrLine LineAt(double x0, double y, params string[] words)
             {
                 var l = new OcrLine();
-                double x = 0, y = 30 * lineNo++;
+                double x = x0;
                 foreach (var w in words) { l.Words.Add(new OcrWord { Text = w, Rect = new Rect(x, y, w.Length * 8, 16) }); x += w.Length * 8 + 6; }
                 return l;
             }
+            OcrLine Line(params string[] words) => LineAt(0, 30 * lineNo++, words);
             var lines = new List<OcrLine>
             {
                 Line("Contact", ":", "jeanne.dupont@exemple.fr"),
@@ -175,31 +190,55 @@ namespace Kadr
             Check(hits.Any(h => h.Kind == "e-mail"), "e-mail repéré");
             Check(hits.Count(h => h.Kind == "carte") == 2, "numéros de carte repérés, même mal lus (O/0, I/1), et un faux numéro ignoré grâce à la clé de Luhn");
             Check(hits.Any(h => h.Kind == "IBAN") && Redactor.IbanValid("FR7630006000011234567890189"), "IBAN repéré et vérifié");
-            Check(hits.Any(h => h.Kind == "clé" && h.Text.StartsWith("sk-")), "clé d'API repérée");
+            Check(hits.Any(h => h.Kind == "clé" && h.Text.Contains("sk-proj")), "clé d'API repérée (le mot entier est masqué)");
             Check(hits.Any(h => h.Kind == "secret" && h.Text == "Hunter2025!"), "mot de passe repéré, seule la valeur est masquée");
-            Check(!hits.Any(h => h.Kind == "téléphone"), "téléphones ignorés par défaut");
-            var withPhones = settings.Clone();
-            withPhones.RedactPhones = true;
-            Check(Redactor.Detect(lines, withPhones).Any(h => h.Kind == "téléphone"), "téléphones repérés quand l'option est activée");
+            Check(hits.Any(h => h.Kind == "téléphone"), "téléphones masqués par défaut");
+            var noPhones = settings.Clone();
+            noPhones.RedactPhones = false;
+            Check(!Redactor.Detect(lines, noPhones).Any(h => h.Kind == "téléphone"), "téléphones ignorés quand l'option est coupée");
             var card = hits.First(h => h.Kind == "carte").Rect;
             double firstGroup = 5 * 8 + 6, lastGroupEnd = firstGroup + 4 * (4 * 8 + 6) - 6;
             Check(card.Left <= firstGroup && card.Right >= lastGroupEnd, "la zone masquée couvre les 4 groupes de chiffres de la carte");
 
+            // Repères et libellés
+            lineNo = 20;
+            var marks = new List<OcrLine>
+            {
+                Line("Écris-moi", "à", "compta", "@exemple.", "fr", "demain"),     // adresse coupée par l'OCR
+                Line("Appelle", "le", "+33", "6", "12", "34", "56", "78", "ce", "soir"),
+                Line("Tél.", ":", "01", "45", "67", "89", "10"),
+                Line("N°", "de", "sécu", ":", "1", "85", "05", "78", "006", "084", "91"),
+                Line("Serveur", ":", "192.168.1.42"),
+                Line("Envoie-moi", "un", "mail", "demain", "matin"),                // pas de valeur : rien à masquer
+                Line("Identifiant", ":", "jdupont42"),
+            };
+            var right = LineAt(400, 30 * lineNo, "Hunter2025!");                    // libellé et valeur dans deux colonnes
+            marks.Add(LineAt(0, 30 * lineNo, "Mot", "de", "passe"));
+            marks.Add(right);
+            var mh = Redactor.Detect(marks, settings);
+            bool Masked(string text) => mh.Any(h => h.Text.Contains(text));
+            Check(Masked("compta") && Masked("fr") && mh.First(h => h.Text.Contains("compta")).Text.Contains("@exemple."),
+                  "repère « @ » : une adresse coupée en morceaux par l'OCR est masquée en entier");
+            Check(mh.Any(h => h.Kind == "téléphone" && h.Text.StartsWith("+33") && h.Text.EndsWith("78")), "repère « +33 » : tout le numéro est masqué");
+            Check(mh.Any(h => h.Kind == "téléphone" && h.Text.Contains("01 45")), "libellé « Tél. : » : le numéro qui suit est masqué");
+            Check(mh.Any(h => h.Text.Contains("085") || h.Text.Contains("85 05")) && Redactor.NirValid("185057800608491"), "n° de sécurité sociale repéré et vérifié par sa clé");
+            Check(mh.Any(h => h.Kind == "adresse IP" && h.Text.Contains("192.168.1.42")), "adresse IP repérée");
+            Check(!mh.Any(h => h.Text.Contains("demain")), "« un mail demain matin » n'est pas masqué (pas de valeur après le mot)");
+            Check(mh.Any(h => h.Text == "jdupont42"), "libellé « Identifiant : » : la valeur est masquée");
+            Check(mh.Any(h => h.Text == "Hunter2025!" && h.Rect.Left >= 390 && h.Rect.Left < 400), "libellé dans une colonne, valeur dans la suivante : la valeur est masquée");
+
             // Sur la vraie capture de démonstration, avec l'OCR de Windows
             var view = new OverlayView(cap, settings, CaptureMode.Region);
             view.TestSetSelection(new Rect(150, 110, 1100, 640));
-            var crop = new CroppedBitmap(cap.Image, new Int32Rect(150, 110, 1100, 640));
-            var ocrLines = Wait(Ocr.RecognizeLinesAsync(crop)) ?? new List<OcrLine>();
-            File.WriteAllLines(Path.Combine(outDir, "4b-ocr-lignes.txt"), ocrLines.Select(l => string.Join(" | ", l.Words.Select(w => $"{w.Text}@{w.Rect.X:0},{w.Rect.Y:0}"))));
             Redactor.Trace = new List<string>();
             var sw = Stopwatch.StartNew();
             int added = Wait(view.TestRedactAsync());
             File.WriteAllLines(Path.Combine(outDir, "4c-relecture.txt"), Redactor.Trace);
             Redactor.Trace = null;
-            _report.AppendLine($"      masquage dans l'écran de capture : {added} zone(s) en {sw.ElapsedMilliseconds} ms ({view.FlashMessage})");
-            string flash = view.FlashMessage ?? "";
-            Check(added >= 4 && flash.Contains("e-mail") && flash.Contains("clé") && flash.Contains("carte") && flash.Contains("IBAN"),
-                  "touche M : e-mail, clé d'API, carte et IBAN de la facture masqués (la ligne de la carte, que l'OCR de Windows tait, est relue mot par mot)");
+            _report.AppendLine($"      facture : {added} zone(s) en {sw.ElapsedMilliseconds} ms ({view.FlashMessage})");
+            var masks = view.Annotations.OfType<PixelateAnnotation>().Select(a => a.Bounds).ToList();
+            foreach (var (name, box) in SensitiveBoxes.Where(b => b.Box.IntersectsWith(new Rect(150, 110, 1100, 640))))
+                Check(Covered(box, masks), $"facture : « {name} » entièrement masqué, au pixel près");
             Render(view, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2b-masquage.png"), new Int32Rect(0, 0, 2560, 1440));
             var clean = view.Compose();
             Save(clean, Path.Combine(outDir, "3b-export-masque.png"));
@@ -207,6 +246,131 @@ namespace Kadr
             Check(!after.Contains("compta@") && !after.Contains("4539") && !after.Contains("FR76") && after.Contains("Facture"),
                   "après masquage, l'OCR ne lit plus l'e-mail, la carte ni l'IBAN (mais lit toujours le reste)");
             Check(view.Annotations.Count == added && Do(view.Undo) && view.Annotations.Count == added - 1, "le masquage s'annule avec Ctrl+Z, zone par zone");
+
+            // Messages : téléphone, mot de passe, n° de sécu, adresse IP, e-mail
+            var chat = new OverlayView(cap, settings, CaptureMode.Region);
+            chat.TestSetSelection(new Rect(1600, 160, 700, 600));
+            sw.Restart();
+            Redactor.Trace = new List<string>();
+            int chatAdded = Wait(chat.TestRedactAsync());
+            File.WriteAllLines(Path.Combine(outDir, "4d-relecture-messages.txt"), Redactor.Trace);
+            Redactor.Trace = null;
+            _report.AppendLine($"      messages : {chatAdded} zone(s) en {sw.ElapsedMilliseconds} ms ({chat.FlashMessage})");
+            var chatMasks = chat.Annotations.OfType<PixelateAnnotation>().Select(a => a.Bounds).ToList();
+            foreach (var (name, box) in SensitiveBoxes.Where(b => b.Box.IntersectsWith(new Rect(1600, 160, 700, 600))))
+            {
+                bool ok = Covered(box, chatMasks);
+                Check(ok, $"messages : « {name} » entièrement masqué, au pixel près");
+                if (!ok) _report.AppendLine($"      valeur {box.X:0},{box.Y:0} {box.Width:0}×{box.Height:0} ; zones proches : " + string.Join(" ; ", chatMasks.Where(m => Math.Abs(m.Y - box.Y) < 40).Select(m => $"{m.X:0},{m.Y:0} {m.Width:0}×{m.Height:0}")));
+            }
+            Check(Covered(new Rect(1640, 251, 200, 20), chatMasks) == false, "le texte ordinaire des messages reste lisible");
+            Render(chat, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2e-masquage-messages.png"), new Int32Rect(1560, 120, 800, 680));
+        }
+
+        // ------------------------------------------------------------------ édition : barre, déplacement, couleurs, clavier
+
+        static void TestEditing(CaptureResult cap, AppSettings settings, string outDir)
+        {
+            Section("4b. Barre avant la capture, éléments déplaçables, couleurs, clavier");
+            var s = settings.Clone();
+
+            // Barre avant la capture
+            var start = new OverlayView(cap, s, CaptureMode.Region);
+            start.TestSetCursor(new Point(900, 560));
+            Check(start.StartBarVisible, "avant de tracer : barre Zone, Défilement, Vidéo, GIF, fenêtres auto, écran entier, Réglages");
+            Render(start, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "0-barre-avant-capture.png"), new Int32Rect(0, 0, 2560, 1440));
+            start.TestSetSelection(new Rect(150, 110, 1100, 640));
+            Check(!start.StartBarVisible, "la barre disparaît dès que la zone est tracée");
+
+            // Sélection automatique des fenêtres
+            var autoOff = s.Clone();
+            autoOff.AutoDetectWindows = false;
+            var noAuto = new OverlayView(cap, autoOff, CaptureMode.Region);
+            noAuto.TestSetCursor(new Point(900, 560));
+            Check(noAuto.Hover == null, "sélection automatique coupée : aucune fenêtre proposée au survol");
+            noAuto.TestToggleAutoWindows();
+            noAuto.TestSetCursor(new Point(900, 560));
+            Check(autoOff.AutoDetectWindows && noAuto.Hover?.Width == 1400, "touche W : la sélection automatique revient");
+
+            // Éléments déplaçables
+            var view = new OverlayView(cap, s, CaptureMode.Region);
+            view.TestSetSelection(new Rect(150, 110, 1100, 640));
+            var orange = (Color)ColorConverter.ConvertFromString("#FF5A1F");
+            var arrow = new ShapeAnnotation(ToolKind.Arrow, orange, 4, new Point(400, 300));
+            arrow.Update(new Point(600, 400), false);
+            view.AddAnnotation(arrow);
+            var rect = new ShapeAnnotation(ToolKind.Rectangle, orange, 4, new Point(700, 200));
+            rect.Update(new Point(900, 300), false);
+            view.AddAnnotation(rect);
+            var step = new StepAnnotation(orange, new Point(1000, 500), 1, 14);
+            view.AddAnnotation(step);
+            var text = new TextAnnotation(orange, new Point(300, 600), "Déplace-moi", 24);
+            view.AddAnnotation(text);
+            Check(view.TestHit(new Point(500, 350)) == arrow && view.TestHit(new Point(800, 200)) == rect && view.TestHit(new Point(800, 250)) == null
+                  && view.TestHit(new Point(1000, 500)) == step && view.TestHit(new Point(330, 615)) == text,
+                  "on attrape une flèche, le bord d'un rectangle (pas son intérieur), un numéro, un texte");
+            var before = arrow.Bounds;
+            view.TestMoveAnnotation(arrow, new Vector(120, 60));
+            Check(Math.Abs(arrow.Bounds.X - before.X - 120) < 0.01 && view.TestHit(new Point(620, 410)) == arrow, "la flèche se déplace");
+            view.TestMoveAnnotation(text, new Vector(-40, 30));
+            view.TestSetHover(text);
+            Render(view, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2d-deplacement.png"), new Int32Rect(0, 0, 2560, 1440));
+            view.Undo();
+            view.Undo();
+            Check(Math.Abs(arrow.Bounds.X - before.X) < 0.01, "Ctrl+Z annule les déplacements");
+            view.Redo();
+            Check(Math.Abs(arrow.Bounds.X - before.X - 120) < 0.01, "Ctrl+Y les refait");
+            view.TestMoveAnnotation(rect, new Vector(0, 0));
+            view.TestDeleteSelected();
+            Check(!view.Annotations.Contains(rect) && view.Annotations.Count == 3, "Suppr retire l'élément choisi");
+            view.Undo();
+            Check(view.Annotations.Contains(rect), "… et Ctrl+Z le remet");
+            var blur = new PixelateAnnotation(cap, new Rect(420, 638, 240, 38), 12);
+            view.AddAnnotation(blur);
+            view.TestMoveAnnotation(blur, new Vector(0, -380));
+            Check(blur.Bounds.Y < 300, "un flou déplacé floute sa nouvelle place");
+
+            // Pipette et couleurs
+            var bubble = cap.GetPixel(1970, 310);
+            var chat = new OverlayView(cap, s, CaptureMode.Region);
+            chat.TestSetSelection(new Rect(1600, 160, 700, 600));
+            chat.TestPick(new Point(1970, 310));
+            Check(chat.CurrentColor == bubble && s.CustomColors.FirstOrDefault() == Theme.Hex(bubble) && chat.Tool == ToolKind.Arrow,
+                  $"pipette : la couleur cliquée ({Theme.Hex(bubble)}) devient la couleur courante et rejoint les couleurs récentes");
+            var hsvOk = new[] { "#FF5A1F", "#3D7BFF", "#16A34A", "#808080", "#000000", "#FFFFFF" }.All(hex =>
+            {
+                var c = (Color)ColorConverter.ConvertFromString(hex);
+                var (h, sat, v) = Theme.ToHsv(c);
+                var back = Theme.FromHsv(h, sat, v);
+                return Math.Abs(back.R - c.R) <= 1 && Math.Abs(back.G - c.G) <= 1 && Math.Abs(back.B - c.B) <= 1;
+            });
+            Check(hsvOk, "roue des couleurs : conversions teinte/saturation/luminosité exactes");
+            chat.TestShowPalette();
+            Render(chat, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2c-palette.png"), new Int32Rect(1500, 80, 1060, 900));
+
+            // Clavier : Impr. écran réservée à Kadr, Win+Maj+S
+            var bound = new[] { Hotkey.Parse("PrintScreen"), Hotkey.Parse("Ctrl+PrintScreen"), Hotkey.Parse("Shift+PrintScreen") };
+            const int Prt = Native.VK_SNAPSHOT;
+            Check(HotkeyManager.Decide(Prt, ModifierKeys.None, bound, true, true) == HotkeyManager.HookDecision.Binding
+                  && HotkeyManager.Decide(Prt, ModifierKeys.Control, bound, true, true) == HotkeyManager.HookDecision.Binding,
+                  "Impr. écran et Ctrl+Impr. écran : capturées par Kadr");
+            Check(HotkeyManager.Decide(Prt, ModifierKeys.Alt, bound, true, true) == HotkeyManager.HookDecision.RegionFallback
+                  && HotkeyManager.Decide(Prt, ModifierKeys.Windows, bound, true, true) == HotkeyManager.HookDecision.FullScreenFallback,
+                  "Alt+Impr. écran et Win+Impr. écran : aussi pour Kadr (plus rien ne part vers Windows)");
+            Check(HotkeyManager.Decide(Prt, ModifierKeys.None, bound, false, true) == HotkeyManager.HookDecision.PassThrough,
+                  "option coupée : Impr. écran redevient libre");
+            Check(HotkeyManager.Decide(0x53, ModifierKeys.Windows | ModifierKeys.Shift, bound, true, true) == HotkeyManager.HookDecision.WinShiftS
+                  && HotkeyManager.Decide(0x53, ModifierKeys.Shift, bound, true, true) == HotkeyManager.HookDecision.PassThrough
+                  && HotkeyManager.Decide(0x53, ModifierKeys.Windows | ModifierKeys.Shift, bound, true, false) == HotkeyManager.HookDecision.PassThrough,
+                  "Win+Maj+S ouvre Kadr (Maj+S seul reste une lettre ; option coupée : Windows reprend la main)");
+            Check(s.HotkeyFor(HotkeyIds.Settings) == "Ctrl+Alt+P", "raccourci global des Réglages : Ctrl+Alt+P");
+
+            // Le rouage
+            var gear = Geometry.Parse(Icons.Gear);
+            var gb = gear.Bounds;
+            Check(gb.Width > 16 && gb.Width < 18.2 && gb.Height > 16 && gb.Height < 18.2, "icône des Réglages : un rouage à 8 dents dans la grille de 20");
+            var gearImg = new Border { Width = 96, Height = 96, Background = Brushes.White, Child = new Viewbox { Child = new Canvas { Width = 20, Height = 20, Children = { new System.Windows.Shapes.Path { Data = gear, Stroke = Brushes.Black, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round } } } } };
+            RenderElement(gearImg, 96, 96, Path.Combine(outDir, "rouage.png"), 2);
         }
 
         static bool Do(Action a) { a(); return true; }
@@ -473,7 +637,7 @@ namespace Kadr
             catch (Exception ex) { Check(false, "vidéo : " + ex.Message); }
         }
 
-        static async Task<(TimeSpan, int, int, Color, Color, Color)> ProbeMp4(string path)
+        internal static async Task<(TimeSpan, int, int, Color, Color, Color)> ProbeMp4(string path)
         {
             var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
             var props = await file.Properties.GetVideoPropertiesAsync();
@@ -568,6 +732,7 @@ namespace Kadr
 
         static CaptureResult DemoDesktop()
         {
+            SensitiveBoxes.Clear();
             const int W = 4480, H = 1440;
             var dv = new DrawingVisual();
             using (var dc = dv.RenderOpen())
@@ -587,7 +752,7 @@ namespace Kadr
                 Txt(dc, "app.exemple.fr/factures/F-2026-0412", 13, "#5B6270", 160, 141);
                 Txt(dc, "Facture F-2026-0412", 30, "#0F1115", 180, 145 + 0, true);
                 Txt(dc, "Atelier Morel · 12 rue des Tanneurs, 69002 Lyon", 17, "#3A404B", 180, 235);
-                Txt(dc, "compta@exemple.fr · émise le 2 décembre 2026", 17, "#3A404B", 180, 262);
+                TxtValue(dc, "", "compta@exemple.fr", " · émise le 2 décembre 2026", 17, "#3A404B", 180, 262, "e-mail");
                 string[,] rows =
                 {
                     { "Désignation", "Qté", "Prix unitaire", "Total" },
@@ -607,8 +772,9 @@ namespace Kadr
                 Txt(dc, "Total TTC", 20, "#0F1115", 860, 565, true); Txt(dc, "2 880,00 €", 20, "#0F1115", 1050, 565, true);
                 dc.DrawRoundedRectangle(Brush("#F6F7F9"), null, new Rect(180, 630, 1300, 56), 8, 8);
                 Txt(dc, "Clé d'API client", 17, "#5B6270", 200, 646);
-                Txt(dc, "kd_live_4f9a7c21e8b3d6", 17, "#0F1115", 430, 646);
-                Txt(dc, "Réglé par carte 4539 1488 0343 6467 · IBAN FR76 3000 6000 0112 3456 7890 189", 17, "#3A404B", 180, 700);
+                TxtValue(dc, "", "kd_live_4f9a7c21e8b3d6", "", 17, "#0F1115", 430, 646, "clé d'API");
+                TxtValue(dc, "Réglé par carte ", "4539 1488 0343 6467", " · IBAN FR76 3000 6000 0112 3456 7890 189", 17, "#3A404B", 180, 700, "carte");
+                TxtValue(dc, "Réglé par carte 4539 1488 0343 6467 · IBAN ", "FR76 3000 6000 0112 3456 7890 189", "", 17, "#3A404B", 180, 700, "IBAN", draw: false);
 
                 // Fenêtre de messages
                 var chat = new Rect(1600, 160, 700, 600);
@@ -618,6 +784,22 @@ namespace Kadr
                 Txt(dc, "Tu peux m'envoyer la facture Morel ?", 16, "#0F1115", 1640, 251);
                 dc.DrawRoundedRectangle(Brush("#E6EEFF"), null, new Rect(1960, 300, 315, 44), 12, 12);
                 Txt(dc, "Je te fais une capture, 2 s", 16, "#0F1115", 1975, 311);
+                var bubbles = new[]
+                {
+                    ("Mon mail : ", "jean.dupont@exemple.fr", "", "e-mail du message"),
+                    ("Appelle-moi au ", "+33 6 12 34 56 78", " ce soir", "téléphone +33"),
+                    ("Tél. : ", "01 45 67 89 10", "", "téléphone fixe"),
+                    ("Mot de passe wifi : ", "Hunter2025!", "", "mot de passe"),
+                    ("N° de sécu : ", "1 85 05 78 006 084 91", "", "n° de sécu"),
+                    ("Serveur : ", "192.168.1.42", "", "adresse IP"),
+                };
+                for (int i = 0; i < bubbles.Length; i++)
+                {
+                    var (pre, val, post, name) = bubbles[i];
+                    double by = 380 + i * 58;
+                    dc.DrawRoundedRectangle(Brush("#F2F4F7"), null, new Rect(1625, by - 11, 480, 44), 12, 12);
+                    TxtValue(dc, pre, val, post, 16, "#0F1115", 1640, by, name);
+                }
 
                 // Fenêtre sur le 2e écran
                 dc.DrawRoundedRectangle(Brushes.White, null, new Rect(3000, 200, 1100, 700), 10, 10);
@@ -646,6 +828,17 @@ namespace Kadr
         }
 
         static SolidColorBrush Brush(string hex) => Theme.Frozen((Color)ColorConverter.ConvertFromString(hex));
+
+        /// <summary>Dessine « avant + valeur + après » et note la boîte exacte de la valeur (encre comprise).</summary>
+        static void TxtValue(DrawingContext dc, string before, string value, string afterText, double size, string hex, double x, double y, string name, bool draw = true)
+        {
+            var tf = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            FormattedText Ft(string t) => new FormattedText(t, CultureInfo.GetCultureInfo("fr-FR"), FlowDirection.LeftToRight, tf, size, Brush(hex), 1.0);
+            if (draw) dc.DrawText(Ft(before + value + afterText), new Point(x, y));
+            double left = before.Length == 0 ? 0 : Ft(before).WidthIncludingTrailingWhitespace;
+            var geo = Ft(value).BuildGeometry(new Point(x + left, y));
+            SensitiveBoxes.Add((name, geo.Bounds));
+        }
 
         static void Txt(DrawingContext dc, string s, double size, string hex, double x, double y, bool bold = false)
         {

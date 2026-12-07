@@ -54,6 +54,11 @@ namespace Kadr
                 RunLatencyTest(args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "kadr-latence.txt"));
                 return;
             }
+            if (args.Length > 0 && args[0] == "--record-test")
+            {
+                LiveTests.RunRecord(args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "kadr-enregistrement"));
+                return;
+            }
             if (args.Length > 0 && args[0] == "--window-test")
             {
                 LiveTests.RunWindows(args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "kadr-fenetres"));
@@ -140,7 +145,7 @@ namespace Kadr
                 if (k?.GetValue("ChoicesStamp") is not string stamp || stamp == Settings.SetupStamp) return;
                 if (k.GetValue("Theme") is string theme) Settings.ThemeMode = theme;
                 if (k.GetValue("Accent") is string accent && accent.Length > 0) Settings.Accent = accent;
-                if (k.GetValue("ForcePrintScreen") is int force) Settings.ForcePrintScreen = force != 0;
+                if (k.GetValue("ForcePrintScreen") is int force) Settings.ForcePrintScreen = Settings.ReplaceWinShiftS = force != 0;
                 Settings.SetupStamp = stamp;
                 Settings.Save();
                 Log.Write($"Choix de l'installateur repris : thème {Settings.ThemeMode}, accent {Settings.Accent}, Impr. écran prioritaire {Settings.ForcePrintScreen}");
@@ -194,6 +199,7 @@ namespace Kadr
             Add(HotkeyIds.Scroll, "Défilement", () => StartCapture(CaptureMode.Scroll));
             Add(HotkeyIds.Video, "Vidéo", () => ToggleRecording(CaptureMode.Video));
             Add(HotkeyIds.Gif, "GIF", () => ToggleRecording(CaptureMode.Gif));
+            Add(HotkeyIds.Settings, "Réglages", () => ShowSettings());
             foreach (var r in Settings.Recipes.Where(x => !string.IsNullOrWhiteSpace(x.Hotkey)))
             {
                 var recipe = r;
@@ -207,7 +213,10 @@ namespace Kadr
             }
             // Deux actions sur la même touche : la première l'emporte.
             var unique = list.Where(b => !b.Key.IsEmpty).GroupBy(b => b.Key).Select(g => g.First()).ToList();
-            _hotkeys.SetBindings(unique, Settings.ForcePrintScreen);
+            _hotkeys.RegionFallback = () => StartCapture(CaptureMode.Region);
+            _hotkeys.FullScreenFallback = () => StartCapture(CaptureMode.FullScreen);
+            _hotkeys.WinShiftSAction = () => StartCapture(CaptureMode.Region);
+            _hotkeys.SetBindings(unique, Settings.ForcePrintScreen, Settings.ReplaceWinShiftS);
             _tray?.SetHint(_hotkeys.IsActive(HotkeyIds.Region) ? Hotkey.Parse(Settings.HotkeyFor(HotkeyIds.Region)).Display + " pour capturer"
                                                                : Hotkey.Parse(Settings.HotkeyFor(HotkeyIds.Backup)).Display + " pour capturer");
             if (_hotkeys.Failed.Any()) Log.Write("Raccourcis refusés : " + string.Join(", ", _hotkeys.Failed.Select(b => b.Key.Display)));

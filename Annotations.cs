@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    public enum ToolKind { None, Pen, Line, Arrow, Rectangle, Ellipse, Highlighter, Text, Step, Pixelate }
+    public enum ToolKind { None, Pen, Line, Arrow, Rectangle, Ellipse, Highlighter, Text, Step, Pixelate, Picker }
 
     /// <summary>Un dessin posé sur la capture. Toutes les coordonnées sont en pixels de l'image.</summary>
     public abstract class Annotation
@@ -19,6 +19,22 @@ namespace Kadr
         public abstract void Render(DrawingContext dc);
         public virtual void Update(Point p, bool shift) { }
         public virtual bool IsValid => true;
+
+        /// <summary>Rectangle qui englobe le dessin (pixels de l'image).</summary>
+        public abstract Rect Bounds { get; }
+        /// <summary>Le point (pixels) touche-t-il le dessin, à tol pixels près ?</summary>
+        public abstract bool HitTest(Point p, double tol);
+        /// <summary>Déplace le dessin.</summary>
+        public abstract void Offset(Vector d);
+
+        protected static double DistToSegment(Point p, Point a, Point b)
+        {
+            var ab = b - a;
+            double len2 = ab.LengthSquared;
+            if (len2 < 1e-9) return (p - a).Length;
+            double t = Math.Clamp(Vector.Multiply(p - a, ab) / len2, 0, 1);
+            return (p - (a + t * ab)).Length;
+        }
 
         protected SolidColorBrush Brush(byte alpha = 255)
         {
@@ -75,6 +91,31 @@ namespace Kadr
             if ((p - _points[_points.Count - 1]).Length >= 1.0) _points.Add(p);
         }
 
+        public override Rect Bounds
+        {
+            get
+            {
+                var r = new Rect(_points[0], _points[0]);
+                foreach (var p in _points) r.Union(p);
+                r.Inflate(Thickness / 2, Thickness / 2);
+                return r;
+            }
+        }
+
+        public override bool HitTest(Point p, double tol)
+        {
+            double limit = tol + Thickness / 2;
+            if (_points.Count == 1) return (p - _points[0]).Length <= limit;
+            for (int i = 1; i < _points.Count; i++)
+                if (DistToSegment(p, _points[i - 1], _points[i]) <= limit) return true;
+            return false;
+        }
+
+        public override void Offset(Vector d)
+        {
+            for (int i = 0; i < _points.Count; i++) _points[i] += d;
+        }
+
         public override void Render(DrawingContext dc)
         {
             if (_points.Count == 1)
@@ -112,6 +153,45 @@ namespace Kadr
         }
 
         public override bool IsValid => (_end - _start).Length >= 3;
+
+        public override Rect Bounds
+        {
+            get
+            {
+                var r = new Rect(_start, _end);
+                double pad = Kind == ToolKind.Arrow ? Math.Max(14, Thickness * 4.5) * 0.6 : Thickness / 2;
+                r.Inflate(pad, pad);
+                return r;
+            }
+        }
+
+        public override bool HitTest(Point p, double tol)
+        {
+            double limit = tol + Thickness / 2;
+            var r = new Rect(_start, _end);
+            switch (Kind)
+            {
+                case ToolKind.Line:
+                case ToolKind.Arrow:
+                    return DistToSegment(p, _start, _end) <= limit + (Kind == ToolKind.Arrow && (p - _end).Length < 20 ? 6 : 0);
+                case ToolKind.Rectangle:
+                    var outer = r; outer.Inflate(limit, limit);
+                    var inner = r; inner.Inflate(-limit, -limit);
+                    return outer.Contains(p) && (inner.IsEmpty || !inner.Contains(p));
+                default: // ellipse : près du contour
+                    double rx = Math.Max(1, r.Width / 2), ry = Math.Max(1, r.Height / 2);
+                    var c = new Point(r.X + rx, r.Y + ry);
+                    double nx = (p.X - c.X) / rx, ny = (p.Y - c.Y) / ry;
+                    double d = Math.Sqrt(nx * nx + ny * ny);
+                    return Math.Abs(d - 1) * Math.Min(rx, ry) <= limit;
+            }
+        }
+
+        public override void Offset(Vector d)
+        {
+            _start += d;
+            _end += d;
+        }
 
         public override void Update(Point p, bool shift)
         {
@@ -199,7 +279,30 @@ namespace Kadr
 
         public override bool IsValid => !string.IsNullOrWhiteSpace(_text);
 
-        public override void Render(DrawingContext dc)
+        public override Rect Bounds
+        {
+            get
+            {
+                EnsureGeometry();
+                var b = _geometry.Bounds;
+                b.Offset(_offset);
+                b.Inflate(_fontSize * 0.15, _fontSize * 0.15);
+                return b;
+            }
+        }
+
+        Vector _offset;
+
+        public override bool HitTest(Point p, double tol)
+        {
+            var b = Bounds;
+            b.Inflate(tol, tol);
+            return b.Contains(p);
+        }
+
+        public override void Offset(Vector d) => _offset += d;
+
+        void EnsureGeometry()
         {
             if (_geometry == null)
             {
@@ -213,15 +316,22 @@ namespace Kadr
                 _halo.Freeze();
                 _fill = Brush();
             }
+        }
+
+        public override void Render(DrawingContext dc)
+        {
+            EnsureGeometry();
+            dc.PushTransform(new TranslateTransform(_offset.X, _offset.Y));
             dc.DrawGeometry(null, _halo, _geometry);
             dc.DrawGeometry(_fill, null, _geometry);
+            dc.Pop();
         }
     }
 
     /// <summary>Pastille numérotée (1, 2, 3…) pour les tutos.</summary>
     public sealed class StepAnnotation : Annotation
     {
-        readonly Point _center;
+        Point _center;
         readonly int _number;
         readonly double _radius;
 
@@ -232,6 +342,10 @@ namespace Kadr
             _number = number;
             _radius = radius;
         }
+
+        public override Rect Bounds => new Rect(_center.X - _radius, _center.Y - _radius, 2 * _radius, 2 * _radius);
+        public override bool HitTest(Point p, double tol) => (p - _center).Length <= _radius + tol;
+        public override void Offset(Vector d) => _center += d;
 
         public override void Render(DrawingContext dc)
         {
@@ -280,6 +394,24 @@ namespace Kadr
         }
 
         public override bool IsValid { get { var a = Area; return !a.IsEmpty && a.Width >= 3 && a.Height >= 3; } }
+
+        public override Rect Bounds => Area;
+
+        public override bool HitTest(Point p, double tol)
+        {
+            var a = Area;
+            if (a.IsEmpty) return false;
+            a.Inflate(tol / 2, tol / 2);
+            return a.Contains(p);
+        }
+
+        /// <summary>Le flou suit la zone : la partie de l'image floutée change avec elle.</summary>
+        public override void Offset(Vector d)
+        {
+            _start += d;
+            _end += d;
+            _cache = null;
+        }
 
         public override void Update(Point p, bool shift) => _end = p;
 

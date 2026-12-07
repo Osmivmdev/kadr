@@ -1,5 +1,15 @@
+# Compilation
 bin/
 obj/
-*.user
-.vs/
 dist/
+
+# Éditeurs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Divers
+*.log
+Thumbs.db

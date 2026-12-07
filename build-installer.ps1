@@ -1,4 +1,4 @@
-<#
+﻿<#
   Fabrique dist\Kadr-Setup-<version>.exe :
     1. publie Kadr en version autonome (aucun .NET à installer chez l'utilisateur) ;
     2. compresse le tout en un paquet zip ;

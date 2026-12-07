@@ -46,7 +46,7 @@ namespace Kadr
 
         public static readonly (string Id, string Label, string Description, string Icon)[] All =
         {
-            (Redact, "Masquer les infos sensibles", "E-mails, clés, cartes et IBAN pixellisés", Icons.EyeSlash),
+            (Redact, "Masquer les infos sensibles", "E-mails, téléphones, mots de passe, cartes, IBAN…", Icons.EyeSlash),
             (Beautify, "Embellir (style Mac)", "Coins arrondis et ombre douce, fond transparent", Icons.Sparkles),
             (Copy, "Copier l'image", "Prête à coller avec Ctrl+V", Icons.Copy),
             (Save, "Enregistrer dans un dossier", "PNG daté, sans boîte de dialogue", Icons.Save),

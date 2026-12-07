@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Text;
@@ -20,18 +21,28 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Floutage automatique : l'OCR local lit l'image, puis des règles repèrent les e-mails, clés d'API et jetons,
-    /// numéros de carte (clé de Luhn), IBAN et, si demandé, numéros de téléphone. Rien ne quitte le PC.
+    /// Floutage automatique, 100 % local. L'OCR de Windows lit l'image, puis Kadr cherche :
+    /// <list type="bullet">
+    /// <item>des formats reconnaissables : e-mails, cartes (clé de Luhn), IBAN (clé 97), téléphones, n° de sécurité
+    /// sociale (clé), adresses IP, clés d'API et jetons ;</item>
+    /// <item>des repères : « @ », « + » suivi de chiffres, et des libellés (« Mot de passe : », « Tél. : »,
+    /// « Identifiant », « IBAN »…) dont la valeur est masquée, même quand elle est dans la colonne d'à côté.</item>
+    /// </list>
+    /// Chaque zone est ensuite recalée sur les vrais pixels du texte, pour ne rien laisser dépasser.
     /// </summary>
     public static class Redactor
     {
         const RegexOptions Opt = RegexOptions.CultureInvariant | RegexOptions.Compiled;
+        const RegexOptions OptI = Opt | RegexOptions.IgnoreCase;
 
         static readonly Regex Email = new Regex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}", Opt);
         static readonly Regex Card = new Regex(@"(?<![\d])(?:\d[ \-]?){12,18}\d(?![\d])", Opt);
         static readonly Regex Iban = new Regex(@"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", Opt);
-        static readonly Regex PhoneFr = new Regex(@"(?<![\d+])(?:\+33 ?|0)[1-9](?:[ .\-]?\d{2}){4}(?!\d)", Opt);
-        static readonly Regex PhoneIntl = new Regex(@"\+\d{1,3}(?:[ .\-]?\d{2,4}){3,5}(?!\d)", Opt);
+        static readonly Regex PhoneFr = new Regex(@"(?<![\d+])(?:\+33 ?(?:\(0\) ?)?|0)[1-9](?:[ .\-]?\d{2}){4}(?!\d)", Opt);
+        /// <summary>Repère « + » : indicatif international suivi de 6 à 14 chiffres.</summary>
+        static readonly Regex PhoneIntl = new Regex(@"\+ ?\d{1,3}(?:[ .\-]?(?:\(0\))?[ .\-]?\d{1,4}){2,6}(?!\d)", Opt);
+        static readonly Regex Nir = new Regex(@"(?<!\d)[12] ?\d{2} ?(?:0[1-9]|1[0-2]|[2-9]\d) ?(?:\d{2}|2A|2B) ?\d{3} ?\d{3}(?: ?\d{2})?(?!\d)", Opt);
+        static readonly Regex Ipv4 = new Regex(@"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])", Opt);
         static readonly Regex[] Keys =
         {
             new Regex(@"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}", Opt),
@@ -47,13 +58,36 @@ namespace Kadr
             // long jeton mélangeant lettres et chiffres
             new Regex(@"\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{20,}\b", Opt),
         };
-        /// <summary>« Mot de passe : xxx », « token = xxx » : seule la valeur est masquée.</summary>
-        static readonly Regex Labeled = new Regex(@"(?i)\b(?:mot de passe|mdp|password|passwd|pwd|passcode|secret|token|api[ _\-]?key)\s*[:=]\s*(?<v>\S{3,})", Opt);
+
+        /// <summary>Libellés suivis d'une valeur à masquer, par catégorie.</summary>
+        static readonly (string Kind, Regex Label)[] Labels =
+        {
+            ("secret", new Regex(@"(?<![\p{L}\d])(?:mots? ?de ?passe|mdp|password|passwd|pwd|passcode|pass|code ?(?:secret|pin|d['’ ]?acc[eè]s|de ?v[ée]rification|confidentiel)|pin|otp|secret|token|jeton|api[ _\-]?key|cl[ée]s? ?(?:d['’ ]?api|secr[eè]te|priv[ée]e|de ?licence|wi-?fi)|wi-?fi)", OptI)),
+            ("téléphone", new Regex(@"(?<![\p{L}\d])(?:t[ée]l[ée]phone|t[ée]l|tel|portable|mobile|fixe|fax|gsm|whatsapp)\.?", OptI)),
+            ("e-mail", new Regex(@"(?<![\p{L}\d])(?:e-?mail|courriel|mail|adresse ?(?:e-?mail|mail|[ée]lectronique))", OptI)),
+            ("IBAN", new Regex(@"(?<![\p{L}\d])(?:iban|rib|bic|swift)", OptI)),
+            ("carte", new Regex(@"(?<![\p{L}\d])(?:cvv2?|cvc|cryptogramme|n[°o]? ?(?:de ?)?carte|carte ?(?:bancaire|bleue|de ?cr[ée]dit)|expiration|exp\.)", OptI)),
+            ("identité", new Regex(@"(?<![\p{L}\d])(?:n[°o]? ?(?:de ?)?s[ée]curit[ée] ?sociale|n[°o]? ?(?:de ?)?s[ée]cu|s[ée]cu|nir|date ?de ?naissance|n[ée]e? ?le|adresse ?(?:postale|ip)?|domicile|identifiant|login|utilisateur|username|user ?name|user|passeport|permis ?(?:de ?conduire)?|carte ?d['’ ]?identit[ée])", OptI)),
+        };
+
+        static bool Enabled(AppSettings s, string kind) => kind switch
+        {
+            "e-mail" => s.RedactEmails,
+            "clé" or "secret" => s.RedactKeys,
+            "carte" => s.RedactCards,
+            "IBAN" => s.RedactIban,
+            "téléphone" => s.RedactPhones,
+            "identité" or "adresse IP" or "n° de sécu" => s.RedactIdentity,
+            _ => true
+        };
+
+        // =====================================================================
+        // Lecture de l'image
+        // =====================================================================
 
         /// <summary>
-        /// Lit l'image avec l'OCR de Windows, puis relit mot par mot les lignes de texte qu'il a sautées :
-        /// Windows tait volontairement toute ligne qui contient un vrai numéro de carte bancaire,
-        /// alors que l'image, elle, le montre. Lus par petits groupes de mots, ces numéros réapparaissent.
+        /// Lit l'image avec l'OCR de Windows, relit mot par mot les lignes qu'il a sautées (Windows tait toute ligne
+        /// qui contient un vrai numéro de carte), puis recale chaque zone sur les pixels du texte.
         /// </summary>
         public static async Task<List<SensitiveHit>> DetectAsync(BitmapSource img, AppSettings s)
         {
@@ -70,20 +104,34 @@ namespace Kadr
 
             var full = await Ocr.RecognizeLinesAsync(img);
             if (full == null) return hits; // pas de langue OCR installée
-            Merge(Detect(full, s));
             var known = full.SelectMany(l => l.Words).Select(w => w.Rect).ToList();
-            foreach (var line in await ReadSkippedLinesAsync(img, known))
-                Merge(Detect(new[] { line }, s));
+            var all = new List<OcrLine>(full);
+            all.AddRange(await ReadSkippedLinesAsync(img, known));
+            if (Trace != null)
+                foreach (var l in all) Trace.Add("ocr : " + string.Join(" ", l.Words.Select(w => $"«{w.Text}»@{w.Rect.X:0}-{w.Rect.Right:0}")));
+            Merge(Detect(all, s));
+            if (Trace != null) foreach (var h in hits) Trace.Add($"zone {h.Kind} «{h.Text}» {h.Rect.X:0},{h.Rect.Y:0} {h.Rect.Width:0}×{h.Rect.Height:0}");
+
+            if (hits.Count > 0)
+            {
+                var pixels = new InkMap(img);
+                var read = all.SelectMany(l => l.Words).Select(w => w.Rect).ToList();
+                foreach (var h in hits) h.Rect = pixels.ExtendUnread(pixels.Snap(h.Rect, read), read);
+                // deux zones qui se touchent après recalage n'en font qu'une
+                for (int i = 0; i < hits.Count; i++)
+                    for (int j = hits.Count - 1; j > i; j--)
+                        if (hits[i].Rect.IntersectsWith(hits[j].Rect)) { hits[i].Rect = Rect.Union(hits[i].Rect, hits[j].Rect); hits.RemoveAt(j); }
+            }
             return hits;
         }
 
-        /// <summary>
-        /// Repère les lignes de texte de l'image (profil des pixels d'encre, ligne par ligne) que l'OCR n'a pas
-        /// rendues, et les relit par groupes de trois mots au plus : aucun groupe ne contient alors un numéro complet.
-        /// </summary>
         /// <summary>Pour l'autotest : trace de la relecture des lignes sautées.</summary>
         internal static List<string> Trace;
 
+        /// <summary>
+        /// Repère les lignes de texte de l'image (profil des pixels d'encre, ligne par ligne) que l'OCR n'a pas
+        /// rendues, et les relit par morceaux : aucun morceau ne contient alors un numéro complet.
+        /// </summary>
         static async Task<List<OcrLine>> ReadSkippedLinesAsync(BitmapSource img, List<Rect> known)
         {
             var result = new List<OcrLine>();
@@ -141,7 +189,6 @@ namespace Kadr
                 for (int x = 0; x < w; x++) if (colInk[x] > 0) { inkCols++; if (!covered[x]) uncovered++; }
                 if (inkCols < 30 || uncovered < inkCols * 0.5) continue;
 
-                // Morceaux d'encre de la ligne qui n'ont pas été lus
                 var segments = new List<(int X0, int X1)>();
                 int ws = -1, last = -1;
                 for (int x = 0; x < w; x++)
@@ -155,8 +202,6 @@ namespace Kadr
                 Trace?.Add($"ligne sautée y={y0}..{y1} : " + string.Join(" ", segments.Select(sg => $"[{sg.X0}-{sg.X1}]")));
                 processed++;
 
-                // Lu en entier si possible ; sinon coupé en deux au plus grand espace du milieu, et ainsi de suite.
-                // Un numéro de carte finit toujours coupé en morceaux que l'OCR accepte de lire.
                 var line = new OcrLine();
                 foreach (var (sx0, sx1) in segments)
                     line.Words.AddRange(await ReadSegmentAsync(img, colInk, sx0, sx1, y0, y1, 0));
@@ -204,65 +249,208 @@ namespace Kadr
             return words.OrderBy(x => x.Rect.X).ToList();
         }
 
-        /// <summary>Cherche dans les lignes lues (sans OCR : testable).</summary>
+        // =====================================================================
+        // Règles (sans OCR : testables)
+        // =====================================================================
+
+        /// <summary>Cherche dans les lignes lues.</summary>
         public static List<SensitiveHit> Detect(IEnumerable<OcrLine> lines, AppSettings s)
         {
+            var list = lines.Where(l => l.Words.Count > 0).ToList();
             var hits = new List<SensitiveHit>();
-            foreach (var line in lines)
-            {
-                // Texte de la ligne et position de chaque mot dedans
-                var sb = new StringBuilder();
-                var spans = new List<(int Start, int End, OcrWord Word)>();
-                foreach (var w in line.Words)
-                {
-                    if (sb.Length > 0) sb.Append(' ');
-                    spans.Add((sb.Length, sb.Length + w.Text.Length, w));
-                    sb.Append(w.Text);
-                }
-                string text = sb.ToString();
-                string digits = DigitView(line.Words);
-
-                void Add(int start, int length, string kind)
-                {
-                    var words = spans.Where(sp => sp.Start < start + length && sp.End > start).Select(sp => sp.Word).ToList();
-                    if (words.Count == 0) return;
-                    var r = words[0].Rect;
-                    foreach (var w in words.Skip(1)) r.Union(w.Rect);
-                    double pad = Math.Max(2, r.Height * 0.18);
-                    r.Inflate(pad, pad);
-                    if (hits.Any(h => h.Rect.Contains(r))) return;
-                    hits.RemoveAll(h => r.Contains(h.Rect));
-                    hits.Add(new SensitiveHit { Rect = r, Kind = kind, Text = text.Substring(start, length) });
-                }
-
-                if (s.RedactEmails)
-                    foreach (Match m in Email.Matches(text)) Add(m.Index, m.Length, "e-mail");
-                if (s.RedactKeys)
-                {
-                    foreach (var rx in Keys)
-                        foreach (Match m in rx.Matches(text)) Add(m.Index, m.Length, "clé");
-                    foreach (Match m in Labeled.Matches(text)) Add(m.Groups["v"].Index, m.Groups["v"].Length, "secret");
-                }
-                if (s.RedactCards)
-                    foreach (Match m in Card.Matches(digits))
-                        if (Luhn(Digits(m.Value))) Add(m.Index, m.Length, "carte");
-                if (s.RedactIban)
-                    foreach (Match m in Iban.Matches(digits))
-                    {
-                        string compact = m.Value.Replace(" ", "");
-                        if (compact.Length >= 15 && (IbanValid(compact) || text.IndexOf("IBAN", StringComparison.OrdinalIgnoreCase) >= 0))
-                            Add(m.Index, m.Length, "IBAN");
-                    }
-                if (s.RedactPhones)
-                {
-                    foreach (Match m in PhoneFr.Matches(digits)) Add(m.Index, m.Length, "téléphone");
-                    foreach (Match m in PhoneIntl.Matches(digits)) Add(m.Index, m.Length, "téléphone");
-                }
-            }
+            foreach (var line in list) DetectLine(line, s, hits, labelsOnly: false);
+            // Libellé et valeur dans deux colonnes (tableaux, fiches) : on relit chaque rangée d'un bout à l'autre.
+            foreach (var row in Rows(list)) DetectLine(row, s, hits, labelsOnly: true);
             return hits;
         }
 
+        /// <summary>Lignes alignées horizontalement réunies en une rangée, séparées par « | ».</summary>
+        static IEnumerable<OcrLine> Rows(List<OcrLine> lines)
+        {
+            var boxes = lines.Select(l => (Line: l, Box: Box(l))).OrderBy(x => x.Box.Y).ToList();
+            var used = new bool[boxes.Count];
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                if (used[i]) continue;
+                var row = new List<(OcrLine Line, Rect Box)> { boxes[i] };
+                double cy = boxes[i].Box.Y + boxes[i].Box.Height / 2, hgt = boxes[i].Box.Height;
+                for (int j = i + 1; j < boxes.Count; j++)
+                {
+                    if (used[j]) continue;
+                    double cy2 = boxes[j].Box.Y + boxes[j].Box.Height / 2;
+                    if (Math.Abs(cy2 - cy) <= Math.Max(hgt, boxes[j].Box.Height) * 0.5 && !row.Any(r => r.Box.IntersectsWith(boxes[j].Box)))
+                    {
+                        row.Add(boxes[j]);
+                        used[j] = true;
+                    }
+                }
+                if (row.Count < 2) continue;
+                var merged = new OcrLine();
+                bool first = true;
+                foreach (var part in row.OrderBy(r => r.Box.X))
+                {
+                    if (!first) merged.Words.Add(new OcrWord { Text = "|", Rect = new Rect(part.Box.X - 1, part.Box.Y, 0.5, part.Box.Height) });
+                    merged.Words.AddRange(part.Line.Words);
+                    first = false;
+                }
+                yield return merged;
+            }
+        }
+
+        static Rect Box(OcrLine l)
+        {
+            var r = l.Words[0].Rect;
+            foreach (var w in l.Words.Skip(1)) r.Union(w.Rect);
+            return r;
+        }
+
+        static void DetectLine(OcrLine line, AppSettings s, List<SensitiveHit> hits, bool labelsOnly)
+        {
+            var words = line.Words;
+            var sb = new StringBuilder();
+            var spans = new List<(int Start, int End)>();
+            foreach (var w in words)
+            {
+                if (sb.Length > 0) sb.Append(' ');
+                spans.Add((sb.Length, sb.Length + w.Text.Length));
+                sb.Append(w.Text);
+            }
+            string text = sb.ToString();
+            string digits = DigitView(words);
+
+            void AddWords(int first, int last, string kind)
+            {
+                if (!Enabled(s, kind) || first < 0 || last >= words.Count || last < first) return;
+                var r = words[first].Rect;
+                for (int i = first + 1; i <= last; i++) if (words[i].Text != "|") r.Union(words[i].Rect);
+                double padX = Math.Max(3, r.Height * 0.3), padY = Math.Max(2, r.Height * 0.22);
+                // la marge s'arrête avant le mot voisin (« mail » devant l'adresse, « ce » après le numéro)
+                double left = r.Left - padX, right = r.Right + padX;
+                if (first > 0 && words[first - 1].Text != "|" && words[first - 1].Rect.Right <= r.Left) left = Math.Max(left, Math.Min(r.Left, words[first - 1].Rect.Right + 1));
+                if (last + 1 < words.Count && words[last + 1].Text != "|" && words[last + 1].Rect.Left >= r.Right) right = Math.Min(right, Math.Max(r.Right, words[last + 1].Rect.Left - 1));
+                r = new Rect(left, r.Top - padY, right - left, r.Height + 2 * padY);
+                string value = string.Join(" ", words.Skip(first).Take(last - first + 1).Select(w => w.Text));
+                var same = hits.FirstOrDefault(h => h.Rect.IntersectsWith(r));
+                if (same != null) { same.Rect = Rect.Union(same.Rect, r); return; }
+                hits.Add(new SensitiveHit { Rect = r, Kind = kind, Text = value });
+            }
+            void Add(int start, int length, string kind)
+            {
+                int first = spans.FindIndex(sp => sp.End > start), last = spans.FindLastIndex(sp => sp.Start < start + length);
+                AddWords(first, last, kind);
+            }
+
+            if (!labelsOnly)
+            {
+                foreach (Match m in Email.Matches(text)) Add(m.Index, m.Length, "e-mail");
+                EmailMarkers(words, AddWords);
+                foreach (var rx in Keys)
+                    foreach (Match m in rx.Matches(text)) Add(m.Index, m.Length, "clé");
+                foreach (Match m in Card.Matches(digits))
+                    if (Luhn(Digits(m.Value))) Add(m.Index, m.Length, "carte");
+                foreach (Match m in Iban.Matches(digits))
+                {
+                    string compact = m.Value.Replace(" ", "");
+                    if (compact.Length >= 15 && (IbanValid(compact) || text.IndexOf("IBAN", StringComparison.OrdinalIgnoreCase) >= 0))
+                        Add(m.Index, m.Length, "IBAN");
+                }
+                foreach (Match m in Nir.Matches(digits))
+                    if (NirValid(m.Value)) Add(m.Index, m.Length, "n° de sécu");
+                foreach (Match m in PhoneFr.Matches(digits)) Add(m.Index, m.Length, "téléphone");
+                foreach (Match m in PhoneIntl.Matches(digits))
+                    if (Digits(m.Value).Length >= 8) Add(m.Index, m.Length, "téléphone");
+                foreach (Match m in Ipv4.Matches(digits)) Add(m.Index, m.Length, "adresse IP");
+            }
+
+            // Libellés : la valeur qui suit est masquée
+            foreach (var (kind, rx) in Labels)
+            {
+                foreach (Match m in rx.Matches(text))
+                {
+                    int after = m.Index + m.Length;
+                    int labelWord = spans.FindLastIndex(sp => sp.Start < after);
+                    var (first, last) = ValueAfterLabel(words, labelWord, kind);
+                    if (first >= 0) AddWords(first, last, kind);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Mots de la valeur qui suit un libellé : après « : », « = » ou « | » (quelques mots du libellé peuvent
+        /// précéder : « Clé d'API client : »), ou directement si la valeur ressemble à une donnée (chiffres, @…).
+        /// La valeur s'arrête au prochain séparateur (« · », « | », « — ») ou à la fin de la ligne.
+        /// </summary>
+        static (int First, int Last) ValueAfterLabel(List<OcrWord> words, int labelWord, string kind)
+        {
+            int i = labelWord;
+            // le séparateur peut être collé au libellé (« Tél.: ») ou au mot suivant
+            bool explicitSep = Regex.IsMatch(words[i].Text, @"[:=]$");
+            int fillers = 0;
+            for (int k = i + 1; k < words.Count && !explicitSep && fillers <= 2; k++)
+            {
+                string t = words[k].Text;
+                if (t == ":" || t == "=" || t == "|" || t == "→" || t == "-" || t == "–") { explicitSep = true; i = k; break; }
+                if (t.EndsWith(":") || t.EndsWith("=")) { explicitSep = true; i = k; break; }
+                if (t.StartsWith(":") && t.Length > 1) { explicitSep = true; i = k - 1; break; } // « :valeur » collé
+                if (t.Any(char.IsDigit) || t.Contains('@') || t.Contains('+')) break; // la valeur commence ici
+                if (t.Length > 14) break;
+                fillers++;
+                if (fillers > 2) break;
+            }
+            int first = i + 1;
+            if (first >= words.Count) return (-1, -1);
+            if (!explicitSep)
+            {
+                // Sans séparateur, il faut que ça ressemble à une donnée (« Tél 06… », « mot de passe hunter2 »)
+                first = labelWord + 1;
+                if (first >= words.Count || !LooksLikeData(words[first].Text, kind)) return (-1, -1);
+            }
+            int last = first - 1;
+            for (int k = first; k < words.Count && k < first + 8; k++)
+            {
+                string t = words[k].Text;
+                if (t == "·" || t == "•" || t == "|" || t == "—" || t == "/" && kind != "identité") break;
+                if (kind == "téléphone" && last >= first && !Regex.IsMatch(t, @"^[\d+().\-]+$") && !DigitLike(t)) break;
+                if ((kind == "secret" || kind == "carte") && last >= first + 1) break; // un mot de passe tient en un ou deux mots
+                last = k;
+            }
+            return last >= first ? (first, last) : (-1, -1);
+        }
+
+        static bool LooksLikeData(string t, string kind) =>
+            t.Any(char.IsDigit) || t.Contains('@') || t.StartsWith("+") ||
+            (kind == "secret" && t.Length >= 6 && t.Any(char.IsLetter) && t.Any(c => !char.IsLetter(c)));
+
+        /// <summary>
+        /// Repère « @ » : l'OCR coupe souvent une adresse (« compta @exemple. fr ») ; on réunit les morceaux
+        /// collés autour du « @ » et des points.
+        /// </summary>
+        static void EmailMarkers(List<OcrWord> words, Action<int, int, string> add)
+        {
+            for (int i = 0; i < words.Count; i++)
+            {
+                string t = words[i].Text;
+                bool at = t.Contains('@') || t is "(at)" or "[at]" or "arobase";
+                if (!at) continue;
+                int first = i, last = i;
+                if ((t.StartsWith("@") || t is "(at)" or "[at]" or "arobase") && i > 0 && IsMailPart(words[i - 1].Text)) first = i - 1;
+                while (last + 1 < words.Count)
+                {
+                    string cur = words[last].Text, next = words[last + 1].Text;
+                    bool glue = cur.EndsWith("@") || cur.EndsWith(".") || next.StartsWith(".") || next.StartsWith("@") || cur is "(at)" or "[at]" or "arobase";
+                    if (!glue || !IsMailPart(next.TrimStart('.', '@'))) break;
+                    last++;
+                }
+                if (last == first && t.Trim('@').Length == 0) continue;
+                add(first, last, "e-mail");
+            }
+        }
+
+        static bool IsMailPart(string t) => t.Length > 0 && t.All(c => char.IsLetterOrDigit(c) || "._%+-@".IndexOf(c) >= 0);
+
         static string Digits(string s) => new string(s.Where(char.IsDigit).ToArray());
+
+        static bool DigitLike(string w) => w.Length > 0 && w.All(c => char.IsDigit(c) || "IlO|o".IndexOf(c) >= 0);
 
         /// <summary>
         /// Texte de la ligne où les confusions classiques de l'OCR sont corrigées dans les groupes de chiffres
@@ -270,7 +458,6 @@ namespace Kadr
         /// </summary>
         static string DigitView(List<OcrWord> words)
         {
-            static bool DigitLike(string w) => w.Length > 0 && w.All(c => char.IsDigit(c) || "IlO|o".IndexOf(c) >= 0);
             static bool HasDigit(string w) => w.Any(char.IsDigit);
             var parts = new List<string>();
             for (int i = 0; i < words.Count; i++)
@@ -313,7 +500,22 @@ namespace Kadr
             return BigInteger.Parse(sb.ToString()) % 97 == 1;
         }
 
-        /// <summary>Pixellise ces zones de l'image (gros pavés : le texte devient illisible).</summary>
+        /// <summary>N° de sécurité sociale : 13 chiffres (Corse : 2A/2B), clé = 97 − (nombre mod 97).</summary>
+        public static bool NirValid(string value)
+        {
+            string v = value.Replace(" ", "").ToUpperInvariant();
+            if (v.Length != 15) return false;
+            string body = v.Substring(0, 13).Replace("2A", "19").Replace("2B", "18");
+            if (!long.TryParse(body, NumberStyles.None, CultureInfo.InvariantCulture, out long n)) return false;
+            if (!int.TryParse(v.Substring(13), NumberStyles.None, CultureInfo.InvariantCulture, out int key)) return false;
+            return 97 - n % 97 == key;
+        }
+
+        // =====================================================================
+        // Masquage
+        // =====================================================================
+
+        /// <summary>Pixellise ces zones de l'image (pavés plus grands que les lettres : le texte devient illisible).</summary>
         public static BitmapSource Apply(BitmapSource img, IEnumerable<Rect> rects)
         {
             var list = rects.ToList();
@@ -329,9 +531,11 @@ namespace Kadr
                     var r = raw;
                     r.Intersect(bounds);
                     if (r.IsEmpty || r.Width < 2 || r.Height < 2) continue;
-                    var ir = new Int32Rect((int)r.X, (int)r.Y, Math.Max(1, (int)r.Width), Math.Max(1, (int)r.Height));
+                    var ir = new Int32Rect((int)r.X, (int)r.Y, Math.Max(1, (int)Math.Ceiling(r.Width)), Math.Max(1, (int)Math.Ceiling(r.Height)));
+                    ir.Width = Math.Min(ir.Width, img.PixelWidth - ir.X);
+                    ir.Height = Math.Min(ir.Height, img.PixelHeight - ir.Y);
                     var crop = new CroppedBitmap(img, ir);
-                    double block = Math.Max(6, ir.Height / 2.2);
+                    double block = Math.Max(8, ir.Height / 1.3);
                     double f = Math.Max(1.0 / block, 1.0 / Math.Min(ir.Width, ir.Height));
                     var small = new TransformedBitmap(crop, new ScaleTransform(f, f));
                     dc.DrawImage(small, new Rect(ir.X, ir.Y, ir.Width, ir.Height));
@@ -363,7 +567,123 @@ namespace Kadr
             "carte" => "cartes",
             "secret" => "secrets",
             "téléphone" => "téléphones",
+            "adresse IP" => "adresses IP",
+            "n° de sécu" => "n° de sécu",
+            "identité" => "infos d'identité",
             _ => kind
         };
+
+        /// <summary>
+        /// Pixels d'encre de l'image : une zone masquée est agrandie jusqu'aux bords réels du texte
+        /// (lettres qui dépassent de la boîte de l'OCR, jambages, accents), sans déborder sur le mot voisin.
+        /// </summary>
+        sealed class InkMap
+        {
+            readonly byte[] _px;
+            readonly int _w, _h;
+
+            public InkMap(BitmapSource img)
+            {
+                _w = img.PixelWidth;
+                _h = img.PixelHeight;
+                _px = new byte[_w * _h * 4];
+                new FormatConvertedBitmap(img, PixelFormats.Bgra32, null, 0).CopyPixels(_px, _w * 4, 0);
+            }
+
+            int Color(int x, int y) { int i = (y * _w + x) * 4; return _px[i] | _px[i + 1] << 8 | _px[i + 2] << 16; }
+
+            static int Diff(int a, int b) => Math.Abs((a & 255) - (b & 255)) + Math.Abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.Abs((a >> 16 & 255) - (b >> 16 & 255));
+
+            public Rect Snap(Rect r, IReadOnlyList<Rect> read = null)
+            {
+                int x0 = Math.Clamp((int)Math.Floor(r.Left), 0, _w - 1), x1 = Math.Clamp((int)Math.Ceiling(r.Right), 0, _w - 1);
+                int y0 = Math.Clamp((int)Math.Floor(r.Top), 0, _h - 1), y1 = Math.Clamp((int)Math.Ceiling(r.Bottom), 0, _h - 1);
+                if (x1 - x0 < 2 || y1 - y0 < 2) return r;
+                // Fond : couleur la plus fréquente sur le bord de la zone
+                var counts = new Dictionary<int, int>();
+                void Count(int x, int y) { int c = Color(x, y); counts[c] = counts.TryGetValue(c, out int n) ? n + 1 : 1; }
+                for (int x = x0; x <= x1; x++) { Count(x, y0); Count(x, y1); }
+                for (int y = y0; y <= y1; y++) { Count(x0, y); Count(x1, y); }
+                int bg = counts.Aggregate((a, b) => a.Value >= b.Value ? a : b).Key;
+                bool Ink(int x, int y) => Diff(Color(x, y), bg) > 80;
+                bool ColHasInk(int x, int ya, int yb) { for (int y = ya; y <= yb; y++) if (Ink(x, y)) return true; return false; }
+                bool RowHasInk(int y, int xa, int xb) { for (int x = xa; x <= xb; x++) if (Ink(x, y)) return true; return false; }
+
+                int lineH = y1 - y0;
+                // Verticalement : accents et jambages qui dépassent
+                int maxV = (int)Math.Ceiling(lineH * 0.5);
+                for (int k = 0; k < maxV && y0 > 0 && RowHasInk(y0 - 1, x0, x1); k++) y0--;
+                for (int k = 0; k < maxV && y1 < _h - 1 && RowHasInk(y1 + 1, x0, x1); k++) y1++;
+                // Horizontalement : on suit seulement l'encre collée (lettre qui dépasse de la boîte de l'OCR),
+                // jamais au-delà d'une espace : le mot voisin reste lisible.
+                int gapMax = Math.Max(1, (int)(lineH * 0.06)), maxH = lineH;
+                // l'encre d'un mot voisin lu par l'OCR n'est jamais suivie
+                var others = read?.Where(k => (k.Right < r.Left + 1 || k.Left > r.Right - 1) &&
+                                              Math.Min(k.Bottom, r.Bottom) - Math.Max(k.Top, r.Top) >= Math.Min(k.Height, r.Height) * 0.4).ToList();
+                bool Neighbor(int x) => others != null && others.Any(k => x >= k.Left && x <= k.Right);
+                for (int moved = 0, gap = 0; x0 > 0 && moved < maxH; moved++)
+                {
+                    if (Neighbor(x0 - 1)) break;
+                    if (ColHasInk(x0 - 1, y0, y1)) { gap = 0; x0--; continue; }
+                    if (++gap > gapMax) break;
+                    x0--;
+                }
+                for (int moved = 0, gap = 0; x1 < _w - 1 && moved < maxH; moved++)
+                {
+                    if (Neighbor(x1 + 1)) break;
+                    if (ColHasInk(x1 + 1, y0, y1)) { gap = 0; x1++; continue; }
+                    if (++gap > gapMax) break;
+                    x1++;
+                }
+                var snapped = new Rect(x0 - 1, y0 - 1, x1 - x0 + 3, y1 - y0 + 3);
+                snapped.Intersect(new Rect(0, 0, _w, _h));
+                return Rect.Union(snapped, r) is var u && u.Width < r.Width + lineH * 8 ? u : r;
+            }
+
+            /// <summary>
+            /// L'OCR de Windows saute parfois un groupe de chiffres (« Tél. : 01 45 67 89 10 » lu « Tél. 45 67 89 10 »).
+            /// Un groupe de caractères collé à la valeur (à moins d'une espace) qu'aucun mot lu ne recouvre en fait
+            /// partie : la zone l'englobe. On s'arrête au premier mot lu, le libellé reste donc lisible.
+            /// </summary>
+            public Rect ExtendUnread(Rect r, IReadOnlyList<Rect> read)
+            {
+                int x0 = Math.Clamp((int)Math.Floor(r.Left), 0, _w - 1), x1 = Math.Clamp((int)Math.Ceiling(r.Right), 0, _w - 1);
+                int y0 = Math.Clamp((int)Math.Floor(r.Top), 0, _h - 1), y1 = Math.Clamp((int)Math.Ceiling(r.Bottom), 0, _h - 1);
+                int lineH = y1 - y0;
+                if (x1 - x0 < 2 || lineH < 6 || lineH > 80) return r; // une seule ligne de texte
+                var counts = new Dictionary<int, int>();
+                void Count(int x, int y) { int c = Color(x, y); counts[c] = counts.TryGetValue(c, out int n) ? n + 1 : 1; }
+                for (int x = x0; x <= x1; x++) { Count(x, y0); Count(x, y1); }
+                int bg = counts.Aggregate((a, b) => a.Value >= b.Value ? a : b).Key;
+                bool Col(int x) { for (int y = y0 + 1; y < y1; y++) if (Diff(Color(x, y), bg) > 80) return true; return false; }
+                bool IsRead(int a, int b) => read.Any(k => k.Right >= a - 1 && k.Left <= b + 1 &&
+                                                           Math.Min(k.Bottom, y1) - Math.Max(k.Top, y0) >= Math.Min(k.Height, lineH) * 0.4);
+
+                double textH = lineH / 1.4;                       // la zone a déjà sa marge
+                int wordGap = (int)Math.Ceiling(textH * 0.8);     // une espace entre deux mots, guère plus
+                int charGap = Math.Max(2, (int)(textH * 0.18));   // entre deux lettres d'un même mot
+                int maxExtra = (int)(textH * 5);
+
+                int Grow(int from, int dir)
+                {
+                    int edge = from;
+                    for (int n = 0; n < 6; n++)
+                    {
+                        int x = edge + dir, gap = 0;
+                        while (x > 0 && x < _w - 1 && gap <= wordGap && !Col(x)) { x += dir; gap++; }
+                        if (gap > wordGap || x <= 0 || x >= _w - 1) break;
+                        int near = x, far = x, g = 0;
+                        while (x > 0 && x < _w - 1 && g <= charGap) { x += dir; if (Col(x)) { far = x; g = 0; } else g++; }
+                        int a = Math.Min(near, far), b = Math.Max(near, far);
+                        if (IsRead(a, b) || Math.Abs(far - from) > maxExtra) break;
+                        edge = far;
+                    }
+                    return edge;
+                }
+                int left = Grow(x0, -1), right = Grow(x1, +1);
+                if (left == x0 && right == x1) return r;
+                return Rect.Union(r, new Rect(left - 1, r.Top, right - left + 3, r.Height));
+            }
+        }
     }
 }

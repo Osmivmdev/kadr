@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -16,7 +16,7 @@ namespace Kadr
 {
     public enum CaptureMode { Region, LastRegion, FullScreen, Scroll, Video, Gif, Recipe }
     public enum OverlayAction { Enter, Copy, Save, Pin, Ocr, Cancel, Scroll, Video, Gif, Recipe, Settings }
-    enum DragKind { None, NewSelection, Move, Resize, Draw }
+    enum DragKind { None, NewSelection, Move, Resize, Draw, MoveAnnotation }
 
     /// <summary>
     /// L'écran figé : sélection de zone, annotation sur place et barres d'outils accrochées à la zone.
@@ -37,8 +37,18 @@ namespace Kadr
         public string FlashMessage { get; private set; }
 
         public readonly List<Annotation> Annotations = new List<Annotation>();
-        readonly Stack<Annotation> _redo = new Stack<Annotation>();
+        readonly Stack<Edit> _undo = new Stack<Edit>(), _redo = new Stack<Edit>();
         internal Annotation Current;
+        /// <summary>Élément choisi (le dernier déplacé) : Suppr le retire.</summary>
+        public Annotation SelectedAnnotation { get; private set; }
+        /// <summary>Élément sous la souris (on peut le déplacer en le faisant glisser).</summary>
+        internal Annotation HoverAnnotation { get; private set; }
+        Vector _moveTotal;
+        Point _lastPx;
+        ToolKind _toolBeforePicker = ToolKind.Arrow;
+
+        /// <summary>Une modification annulable (Ctrl+Z) : ajout, déplacement ou suppression d'un élément.</summary>
+        sealed class Edit { public Action Undo, Redo; }
 
         DragKind _drag;
         int _handle;
@@ -54,8 +64,19 @@ namespace Kadr
         readonly ChromeLayer _chrome;
         readonly Border _surface;
         readonly Canvas _ui;
-        readonly GlassPanel _toolBar, _actionBar, _palette, _recipeMenu;
-        public readonly CaptureMode Mode;
+        readonly GlassPanel _toolBar, _actionBar, _palette, _recipeMenu, _startBar;
+        public CaptureMode Mode { get; private set; }
+        public bool AutoWindows => _settings.AutoDetectWindows;
+        readonly Dictionary<CaptureMode, Button> _modeButtons = new Dictionary<CaptureMode, Button>();
+        Button _autoWinButton;
+        Int32Rect _startMonitor;
+        // Palette : roue des couleurs (teinte, saturation), luminosité, code hexadécimal
+        Ellipse _wheelMarker;
+        Border _valueBar, _valueMarker;
+        TextBox _hexBox;
+        WrapPanel _recentRow;
+        double _hue, _sat, _val = 1;
+        bool _syncingHex;
         /// <summary>Recette lancée dès que la zone est tracée (mode Recipe), ou choisie dans le menu.</summary>
         public Recipe PendingRecipe { get; private set; }
         public bool Redacting { get; private set; }
@@ -71,7 +92,7 @@ namespace Kadr
 
         public bool IsDragging => _drag != DragKind.None;
         public bool IsEditing => Selection != null && _drag != DragKind.NewSelection;
-        public bool ShowMagnifier => Selection == null || _drag == DragKind.NewSelection || _drag == DragKind.Resize;
+        public bool ShowMagnifier => Selection == null || _drag == DragKind.NewSelection || _drag == DragKind.Resize || Tool == ToolKind.Picker;
         public bool ShowCrosshair => Selection == null || _drag == DragKind.NewSelection;
 
         double StrokePx => new[] { 2.0, 4.0, 7.0 }[ThicknessLevel] * Scale;
@@ -114,6 +135,8 @@ namespace Kadr
             _actionBar = BuildActionBar();
             _palette = BuildPalette();
             _recipeMenu = BuildRecipeMenu();
+            _startBar = BuildStartBar();
+            _ui.Children.Add(_startBar);
             _ui.Children.Add(_toolBar);
             _ui.Children.Add(_actionBar);
             _ui.Children.Add(_palette);
@@ -143,6 +166,7 @@ namespace Kadr
             if (Selection != null) EnterEditing();
             UpdateToolButtons();
             SetScale(1.0);
+            UpdateStartBar();
         }
 
         // ------------------------------------------------------------------ échelle et repères
@@ -193,6 +217,7 @@ namespace Kadr
 
         Int32Rect? FindWindow(Point px)
         {
+            if (!_settings.AutoDetectWindows) return null; // sélection automatique désactivée
             foreach (var w in Cap.Windows)
             {
                 if (px.X < w.X || px.X >= w.X + w.Width || px.Y < w.Y || px.Y >= w.Y + w.Height) continue;
@@ -232,6 +257,19 @@ namespace Kadr
             {
                 int h = HitHandle(dip);
                 if (h >= 0) { _handle = h; _selStart = sel; Begin(DragKind.Resize); return; }
+                if (Tool == ToolKind.Picker) { PickColor(px); return; }
+                var hit = HitAnnotation(px);
+                if (hit != null)
+                {
+                    // Glisser un élément déjà posé le déplace, quel que soit l'outil choisi.
+                    SelectedAnnotation = hit;
+                    _lastPx = px;
+                    _moveTotal = new Vector();
+                    Begin(DragKind.MoveAnnotation);
+                    _annLayer.InvalidateVisual();
+                    return;
+                }
+                if (SelectedAnnotation != null) { SelectedAnnotation = null; _annLayer.InvalidateVisual(); }
                 if (Tool != ToolKind.None) { BeginAnnotation(px); return; }
                 if (sel.Contains(px)) { _selStart = sel; Begin(DragKind.Move); return; }
                 if (Annotations.Count > 0) return;
@@ -240,7 +278,27 @@ namespace Kadr
             }
             Hover = FindWindow(px);
             Begin(DragKind.NewSelection);
+            UpdateStartBar();
             _chrome.InvalidateVisual();
+        }
+
+        /// <summary>L'élément posé le plus haut sous ce point, dans la zone.</summary>
+        Annotation HitAnnotation(Point px)
+        {
+            if (Selection is not Rect sel || !sel.Contains(px)) return null;
+            double tol = 6 * Scale;
+            for (int i = Annotations.Count - 1; i >= 0; i--)
+                if (Annotations[i].HitTest(px, tol)) return Annotations[i];
+            return null;
+        }
+
+        /// <summary>Pipette : la couleur du pixel cliqué devient la couleur courante.</summary>
+        void PickColor(Point px)
+        {
+            var c = Cap.GetPixel((int)px.X, (int)px.Y);
+            SetColor(c, remember: true, switchTool: false);
+            SetTool(_toolBeforePicker);
+            Flash($"Couleur {Theme.Hex(c)} choisie");
         }
 
         void Begin(DragKind kind)
@@ -305,8 +363,27 @@ namespace Kadr
                     Current?.Update(px, shift);
                     _annLayer.InvalidateVisual();
                     break;
+                case DragKind.MoveAnnotation:
+                    var d = px - _lastPx;
+                    if (SelectedAnnotation != null && d.Length > 0)
+                    {
+                        SelectedAnnotation.Offset(d);
+                        _moveTotal += d;
+                        _lastPx = px;
+                        _annLayer.InvalidateVisual();
+                    }
+                    break;
                 default:
-                    if (Selection == null) Hover = FindWindow(px);
+                    if (Selection == null)
+                    {
+                        Hover = FindWindow(px);
+                        if (!Cap.MonitorAt(px).Equals(_startMonitor)) UpdateStartBar(); // la barre suit l'écran de la souris
+                    }
+                    else
+                    {
+                        var hov = Tool == ToolKind.Picker ? null : HitAnnotation(px);
+                        if (hov != HoverAnnotation) { HoverAnnotation = hov; _annLayer.InvalidateVisual(); }
+                    }
                     UpdateCursor(dip);
                     break;
             }
@@ -344,7 +421,17 @@ namespace Kadr
                     Current = null;
                     _annLayer.InvalidateVisual();
                     break;
+                case DragKind.MoveAnnotation:
+                    if (SelectedAnnotation != null && _moveTotal.Length > 0.5)
+                    {
+                        var a = SelectedAnnotation;
+                        var total = _moveTotal;
+                        PushEdit(() => a.Offset(-total), () => a.Offset(total));
+                    }
+                    _annLayer.InvalidateVisual();
+                    break;
             }
+            UpdateStartBar();
             _chrome.InvalidateVisual();
         }
 
@@ -362,6 +449,7 @@ namespace Kadr
             _drag = DragKind.None;
             if (_surface.IsMouseCaptured) _surface.ReleaseMouseCapture();
             if (kind == DragKind.Draw) { Current = null; _annLayer.InvalidateVisual(); }
+            else if (kind == DragKind.MoveAnnotation) { SelectedAnnotation?.Offset(-_moveTotal); _annLayer.InvalidateVisual(); }
             else if (kind == DragKind.NewSelection) Selection = null;
             else if (kind == DragKind.Move || kind == DragKind.Resize) { Selection = _selStart; Reposition(); }
             _chrome.InvalidateVisual();
@@ -381,6 +469,8 @@ namespace Kadr
             {
                 int h = HitHandle(dip);
                 if (h >= 0) c = h == 0 || h == 4 ? Cursors.SizeNWSE : h == 2 || h == 6 ? Cursors.SizeNESW : h == 1 || h == 5 ? Cursors.SizeNS : Cursors.SizeWE;
+                else if (Tool == ToolKind.Picker) c = Cursors.Cross;
+                else if (HoverAnnotation != null) c = Cursors.SizeAll;
                 else if (Tool == ToolKind.Text) c = Cursors.IBeam;
                 else if (Tool != ToolKind.None) c = Cursors.Cross;
                 else if (sel.Contains(ToPx(dip))) c = Cursors.SizeAll;
@@ -443,6 +533,7 @@ namespace Kadr
         public void HandleKey(KeyEventArgs e)
         {
             if (_textBox != null) return;
+            if (Keyboard.FocusedElement is TextBox) return; // code hexadécimal en cours de saisie
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             var mods = Keyboard.Modifiers;
             bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
@@ -452,6 +543,7 @@ namespace Kadr
             {
                 case Key.Escape:
                     if (_drag != DragKind.None) CancelDrag();
+                    else if (Tool == ToolKind.Picker) SetTool(_toolBeforePicker);
                     else if (_palette.Visibility == Visibility.Visible) SetPaletteVisible(false);
                     else if (_recipeMenu.Visibility == Visibility.Visible) SetRecipeMenuVisible(false);
                     else Request(OverlayAction.Cancel);
@@ -469,7 +561,19 @@ namespace Kadr
                     if (IsEditing) Request(OverlayAction.Gif);
                     break;
                 case Key.OemComma when ctrl:
+                case Key.OemPeriod when ctrl:
+                case Key.OemSemicolon when ctrl:
                     Request(OverlayAction.Settings);
+                    break;
+                case Key.Delete:
+                case Key.Back:
+                    if (SelectedAnnotation != null) DeleteSelected(); else handled = false;
+                    break;
+                case Key.I when !ctrl && IsEditing:
+                    SetTool(Tool == ToolKind.Picker ? _toolBeforePicker : ToolKind.Picker);
+                    break;
+                case Key.W when !ctrl && Selection == null:
+                    ToggleAutoWindows();
                     break;
                 case Key.M when !ctrl && IsEditing:
                     RedactNow();
@@ -616,20 +720,39 @@ namespace Kadr
 
         // ------------------------------------------------------------------ annotations
 
+        void PushEdit(Action undo, Action redo)
+        {
+            _undo.Push(new Edit { Undo = undo, Redo = redo });
+            _redo.Clear();
+            UpdateToolButtons();
+        }
+
         public void AddAnnotation(Annotation a)
         {
             Annotations.Add(a);
-            _redo.Clear();
+            PushEdit(() => { Annotations.Remove(a); if (SelectedAnnotation == a) SelectedAnnotation = null; }, () => Annotations.Add(a));
             _annLayer.InvalidateVisual();
-            UpdateToolButtons();
+        }
+
+        void DeleteSelected()
+        {
+            var a = SelectedAnnotation;
+            int i = Annotations.IndexOf(a);
+            if (i < 0) return;
+            Annotations.RemoveAt(i);
+            SelectedAnnotation = null;
+            HoverAnnotation = null;
+            PushEdit(() => Annotations.Insert(Math.Min(i, Annotations.Count), a), () => Annotations.Remove(a));
+            _annLayer.InvalidateVisual();
         }
 
         public void Undo()
         {
-            if (Annotations.Count == 0) return;
-            var last = Annotations[Annotations.Count - 1];
-            Annotations.RemoveAt(Annotations.Count - 1);
-            _redo.Push(last);
+            if (_undo.Count == 0) return;
+            var e = _undo.Pop();
+            e.Undo();
+            _redo.Push(e);
+            HoverAnnotation = null;
             _annLayer.InvalidateVisual();
             UpdateToolButtons();
         }
@@ -637,7 +760,9 @@ namespace Kadr
         public void Redo()
         {
             if (_redo.Count == 0) return;
-            Annotations.Add(_redo.Pop());
+            var e = _redo.Pop();
+            e.Redo();
+            _undo.Push(e);
             _annLayer.InvalidateVisual();
             UpdateToolButtons();
         }
@@ -692,17 +817,27 @@ namespace Kadr
         public void SetTool(ToolKind tool)
         {
             if (_textBox != null) CommitText();
+            if (tool == ToolKind.Picker && Tool != ToolKind.Picker) _toolBeforePicker = Tool == ToolKind.None ? ToolKind.Arrow : Tool;
             Tool = tool;
             UpdateToolButtons();
             UpdateCursor(Mouse.GetPosition(_surface));
         }
 
-        void SetColor(Color c)
+        /// <param name="remember">Couleur libre (roue, code, pipette) : gardée dans les couleurs récentes.</param>
+        void SetColor(Color c, bool remember = false, bool switchTool = true)
         {
             CurrentColor = c;
             _colorDot.Fill = new SolidColorBrush(c);
-            _settings.Color = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-            if (Tool == ToolKind.None || Tool == ToolKind.Pixelate) SetTool(ToolKind.Arrow);
+            _settings.Color = Theme.Hex(c);
+            if (remember)
+            {
+                string hex = Theme.Hex(c);
+                _settings.CustomColors.RemoveAll(x => x.Equals(hex, StringComparison.OrdinalIgnoreCase));
+                _settings.CustomColors.Insert(0, hex);
+                if (_settings.CustomColors.Count > 6) _settings.CustomColors.RemoveRange(6, _settings.CustomColors.Count - 6);
+            }
+            SyncPicker();
+            if (switchTool && (Tool == ToolKind.None || Tool == ToolKind.Pixelate)) SetTool(ToolKind.Arrow);
         }
 
         void CycleThickness()
@@ -717,7 +852,7 @@ namespace Kadr
         void UpdateToolButtons()
         {
             foreach (var kv in _toolButtons) kv.Value.Tag = kv.Key == Tool ? "active" : null;
-            if (_undoButton != null) _undoButton.IsEnabled = Annotations.Count > 0;
+            if (_undoButton != null) _undoButton.IsEnabled = _undo.Count > 0;
             if (_redoButton != null) _redoButton.IsEnabled = _redo.Count > 0;
         }
 
@@ -759,6 +894,10 @@ namespace Kadr
             _colorButton = IconButton(_colorDot, "Couleur");
             _colorButton.Click += (s, e) => SetPaletteVisible(_palette.Visibility != Visibility.Visible);
             stack.Children.Add(_colorButton);
+            var picker = IconButton(Icons.Make(Icons.Picker), "Pipette : prendre une couleur sur la capture (I)");
+            picker.Click += (s, e) => SetTool(Tool == ToolKind.Picker ? _toolBeforePicker : ToolKind.Picker);
+            _toolButtons[ToolKind.Picker] = picker;
+            stack.Children.Add(picker);
 
             _thicknessBar = new Rectangle { Width = 18, Fill = Theme.Text, RadiusX = 1, RadiusY = 1 };
             var thickness = IconButton(_thicknessBar, "Épaisseur (clic pour changer)");
@@ -857,27 +996,231 @@ namespace Kadr
             return panel;
         }
 
+        // ------------------------------------------------------------------ palette : couleurs, roue, code, pipette
+
+        const double WheelSize = 168;
+        static BitmapSource _wheelBitmap;
+
         GlassPanel BuildPalette()
         {
-            var grid = new UniformGrid { Columns = 4 };
-            foreach (var hex in Theme.Palette)
+            var stack = new StackPanel { Width = WheelSize + 12, Margin = new Thickness(2) };
+            var swatches = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
+            foreach (var hex in Theme.Palette) swatches.Children.Add(Swatch((Color)ColorConverter.ConvertFromString(hex), false));
+            stack.Children.Add(swatches);
+            _recentRow = new WrapPanel();
+            stack.Children.Add(_recentRow);
+            stack.Children.Add(Divider(false));
+
+            // Roue : la teinte tourne, la saturation va du centre (blanc) au bord
+            var wheel = new Grid { Width = WheelSize, Height = WheelSize, Margin = new Thickness(0, 4, 0, 6), HorizontalAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            wheel.Children.Add(new Image { Source = WheelBitmap(), Width = WheelSize, Height = WheelSize });
+            _wheelMarker = new Ellipse { Width = 14, Height = 14, Stroke = Brushes.White, StrokeThickness = 2.5, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Effect = Ui.Shadow(4, 0.5, 0.6) };
+            wheel.Children.Add(_wheelMarker);
+            void WheelAt(Point p)
             {
-                var c = (Color)ColorConverter.ConvertFromString(hex);
-                var dot = new Ellipse
-                {
-                    Width = 18,
-                    Height = 18,
-                    Fill = new SolidColorBrush(c),
-                    Stroke = new SolidColorBrush(Color.FromArgb(140, 255, 255, 255)),
-                    StrokeThickness = 1
-                };
-                var b = IconButton(dot, hex);
-                b.Width = 32;
-                b.Height = 32;
-                b.Click += (s, e) => { SetColor(c); SetPaletteVisible(false); };
-                grid.Children.Add(b);
+                double r = WheelSize / 2, dx = p.X - r, dy = p.Y - r;
+                _hue = (Math.Atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+                _sat = Math.Min(1, Math.Sqrt(dx * dx + dy * dy) / r);
+                if (_val < 0.15) _val = 1;
+                SetColor(Theme.FromHsv(_hue, _sat, _val));
             }
-            return MakePanel(grid);
+            wheel.MouseLeftButtonDown += (s, e) => { wheel.CaptureMouse(); WheelAt(e.GetPosition(wheel)); e.Handled = true; };
+            wheel.MouseMove += (s, e) => { if (wheel.IsMouseCaptured) WheelAt(e.GetPosition(wheel)); };
+            wheel.MouseLeftButtonUp += (s, e) => { if (wheel.IsMouseCaptured) { wheel.ReleaseMouseCapture(); SetColor(CurrentColor, remember: true); RefreshRecent(); } };
+            stack.Children.Add(wheel);
+
+            // Luminosité
+            var value = new Grid { Height = 16, Margin = new Thickness(6, 0, 6, 8), Cursor = Cursors.Hand, Background = Brushes.Transparent };
+            _valueBar = new Border { CornerRadius = new CornerRadius(6), Height = 12, BorderThickness = new Thickness(1), BorderBrush = Theme.GlassBorder };
+            _valueMarker = new Border { Width = 8, Height = 16, CornerRadius = new CornerRadius(4), Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false };
+            value.Children.Add(_valueBar);
+            value.Children.Add(_valueMarker);
+            void ValueAt(Point p)
+            {
+                _val = Math.Clamp(p.X / Math.Max(1, value.ActualWidth), 0, 1);
+                SetColor(Theme.FromHsv(_hue, _sat, _val));
+            }
+            value.MouseLeftButtonDown += (s, e) => { value.CaptureMouse(); ValueAt(e.GetPosition(value)); e.Handled = true; };
+            value.MouseMove += (s, e) => { if (value.IsMouseCaptured) ValueAt(e.GetPosition(value)); };
+            value.MouseLeftButtonUp += (s, e) => { if (value.IsMouseCaptured) { value.ReleaseMouseCapture(); SetColor(CurrentColor, remember: true); RefreshRecent(); } };
+            stack.Children.Add(value);
+
+            // Code hexadécimal et pipette
+            var row = new DockPanel { Margin = new Thickness(2, 0, 2, 2) };
+            var pick = IconButton(Icons.Make(Icons.Picker), "Pipette : prendre une couleur sur la capture (I)");
+            pick.Width = pick.Height = 30;
+            pick.Margin = new Thickness(6, 0, 0, 0);
+            pick.Click += (s, e) => { SetPaletteVisible(false); SetTool(ToolKind.Picker); };
+            DockPanel.SetDock(pick, Dock.Right);
+            row.Children.Add(pick);
+            _hexBox = new TextBox { Style = FindStyle("MacTextBox"), Height = 30, FontFamily = new FontFamily("Consolas, Segoe UI"), ToolTip = "Code hexadécimal, par exemple #FF2D55 (Entrée pour valider)" };
+            _hexBox.TextChanged += (s, e) =>
+            {
+                if (_syncingHex) return;
+                if (_hexBox.Text.Trim().TrimStart('#').Length == 6 && Theme.TryParseHex(_hexBox.Text, out var c)) SetColor(c);
+            };
+            _hexBox.KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter) { if (Theme.TryParseHex(_hexBox.Text, out var c)) SetColor(c, remember: true); SetPaletteVisible(false); Focus(); e.Handled = true; }
+                else if (e.Key == Key.Escape) { SetPaletteVisible(false); Focus(); e.Handled = true; }
+            };
+            row.Children.Add(_hexBox);
+            stack.Children.Add(row);
+            SyncPicker();
+            return MakePanel(stack);
+        }
+
+        Button Swatch(Color c, bool recent)
+        {
+            var dot = new Ellipse
+            {
+                Width = 18,
+                Height = 18,
+                Fill = new SolidColorBrush(c),
+                Stroke = new SolidColorBrush(Color.FromArgb(140, 255, 255, 255)),
+                StrokeThickness = 1
+            };
+            var b = IconButton(dot, Theme.Hex(c) + (recent ? " (récente)" : ""));
+            b.Width = 30;
+            b.Height = 30;
+            b.Click += (s, e) => { SetColor(c); SetPaletteVisible(false); };
+            return b;
+        }
+
+        void RefreshRecent()
+        {
+            if (_recentRow == null) return;
+            _recentRow.Children.Clear();
+            foreach (var hex in _settings.CustomColors.Take(6))
+                if (Theme.TryParseHex(hex, out var c)) _recentRow.Children.Add(Swatch(c, true));
+        }
+
+        /// <summary>Met la roue, la luminosité et le code au diapason de la couleur courante.</summary>
+        void SyncPicker()
+        {
+            if (_wheelMarker == null) return;
+            var (h, sat, v) = Theme.ToHsv(CurrentColor);
+            if (sat > 0.01 && v > 0.01) _hue = h;
+            _sat = sat;
+            _val = v;
+            double r = WheelSize / 2, a = _hue * Math.PI / 180;
+            _wheelMarker.Margin = new Thickness(r + Math.Cos(a) * _sat * r - 7, r + Math.Sin(a) * _sat * r - 7, 0, 0);
+            _wheelMarker.Fill = new SolidColorBrush(CurrentColor);
+            _valueBar.Background = new LinearGradientBrush(Colors.Black, Theme.FromHsv(_hue, _sat, 1), 0);
+            _valueMarker.Margin = new Thickness(Math.Max(0, _val * (WheelSize - 12 - 8)), 0, 0, 0);
+            _syncingHex = true;
+            if (!_hexBox.IsKeyboardFocused) _hexBox.Text = Theme.Hex(CurrentColor);
+            _syncingHex = false;
+        }
+
+        static BitmapSource WheelBitmap()
+        {
+            if (_wheelBitmap != null) return _wheelBitmap;
+            int n = (int)WheelSize * 2;
+            var px = new byte[n * n * 4];
+            double r = n / 2.0;
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    double dx = x + 0.5 - r, dy = y + 0.5 - r, d = Math.Sqrt(dx * dx + dy * dy) / r;
+                    if (d > 1.01) continue;
+                    double hue = (Math.Atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+                    var c = Theme.FromHsv(hue, Math.Min(1, d), 1);
+                    double alpha = Math.Clamp((1 - d) * r, 0, 1);
+                    int i = (y * n + x) * 4;
+                    px[i] = (byte)(c.B * alpha);
+                    px[i + 1] = (byte)(c.G * alpha);
+                    px[i + 2] = (byte)(c.R * alpha);
+                    px[i + 3] = (byte)(255 * alpha);
+                }
+            var bmp = BitmapSource.Create(n, n, 192, 192, PixelFormats.Pbgra32, null, px, n * 4);
+            bmp.Freeze();
+            return _wheelBitmap = bmp;
+        }
+
+        // ------------------------------------------------------------------ barre avant la capture (comme Cmd+Maj+5 sur Mac)
+
+        GlassPanel BuildStartBar()
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var (mode, icon, label, tip) in new[]
+            {
+                (CaptureMode.Region, Icons.Viewfinder, "Zone", "Capturer une zone, puis l'annoter"),
+                (CaptureMode.Scroll, Icons.Scroll, "Défilement", "Capture avec défilement : tracez la zone qui défile"),
+                (CaptureMode.Video, Icons.Video, "Vidéo", "Enregistrer une zone en vidéo MP4"),
+                (CaptureMode.Gif, Icons.Film, "GIF", "Enregistrer une zone en GIF animé"),
+            })
+            {
+                var sp = new StackPanel { Orientation = Orientation.Horizontal };
+                sp.Children.Add(Icons.Make(icon, 16));
+                sp.Children.Add(new TextBlock { Text = label, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+                var b = new Button { Style = FindStyle("KadrActionButton"), Content = sp, ToolTip = tip, Padding = new Thickness(10, 0, 11, 0) };
+                var m = mode;
+                b.Click += (s, e) => SetMode(m);
+                _modeButtons[mode] = b;
+                row.Children.Add(b);
+            }
+            row.Children.Add(Divider(true));
+            _autoWinButton = IconButton(Icons.Make(Icons.WindowAuto), "");
+            _autoWinButton.Click += (s, e) => ToggleAutoWindows();
+            row.Children.Add(_autoWinButton);
+            var full = IconButton(Icons.Make(Icons.Screen), "Écran entier (Ctrl+A)");
+            full.Click += (s, e) => SelectMonitor();
+            row.Children.Add(full);
+            row.Children.Add(Divider(true));
+            var gear = IconButton(Icons.Make(Icons.Gear), "Réglages (Ctrl+,)");
+            gear.Click += (s, e) => Request(OverlayAction.Settings);
+            row.Children.Add(gear);
+            var close = IconButton(Icons.Make(Icons.Close), "Fermer (Échap)");
+            close.Click += (s, e) => Request(OverlayAction.Cancel);
+            row.Children.Add(close);
+            var panel = MakePanel(row);
+            panel.Visibility = Visibility.Collapsed;
+            return panel;
+        }
+
+        /// <summary>Visible tant qu'aucune zone n'est tracée, en bas de l'écran où se trouve la souris.</summary>
+        void UpdateStartBar()
+        {
+            if (_startBar == null) return;
+            bool show = Selection == null && _drag != DragKind.NewSelection;
+            _startBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (!show) return;
+            CaptureMode? active = Mode switch
+            {
+                CaptureMode.Scroll => CaptureMode.Scroll,
+                CaptureMode.Video => CaptureMode.Video,
+                CaptureMode.Gif => CaptureMode.Gif,
+                CaptureMode.Recipe => null,
+                _ => CaptureMode.Region
+            };
+            foreach (var kv in _modeButtons) kv.Value.Tag = kv.Key == active ? "primary" : null;
+            bool on = _settings.AutoDetectWindows;
+            _autoWinButton.Tag = on ? "active" : null;
+            _autoWinButton.ToolTip = "Sélection automatique des fenêtres : " + (on ? "activée" : "désactivée") + " (W)";
+            _startMonitor = Cap.MonitorAt(CursorPx);
+            var mon = MonitorDip(CursorPx);
+            _startBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var size = _startBar.DesiredSize;
+            Place(_startBar, Math.Round(mon.Left + (mon.Width - size.Width) / 2), Math.Round(mon.Bottom - size.Height - 34), size, Scale);
+        }
+
+        void SetMode(CaptureMode mode)
+        {
+            Mode = mode;
+            PendingRecipe = null;
+            UpdateStartBar();
+            _chrome.InvalidateVisual();
+        }
+
+        void ToggleAutoWindows()
+        {
+            _settings.AutoDetectWindows = !_settings.AutoDetectWindows;
+            _settings.Save();
+            Hover = FindWindow(CursorPx);
+            UpdateStartBar();
+            Flash("Sélection automatique des fenêtres " + (_settings.AutoDetectWindows ? "activée" : "désactivée"));
+            _chrome.InvalidateVisual();
         }
 
         void SetBarsVisible(bool visible)
@@ -886,12 +1229,13 @@ namespace Kadr
             _toolBar.Visibility = v;
             _actionBar.Visibility = v;
             if (!visible) { _palette.Visibility = Visibility.Collapsed; _recipeMenu.Visibility = Visibility.Collapsed; }
+            UpdateStartBar();
         }
 
         void SetPaletteVisible(bool visible)
         {
             _palette.Visibility = visible && Selection != null ? Visibility.Visible : Visibility.Collapsed;
-            if (visible) _recipeMenu.Visibility = Visibility.Collapsed;
+            if (visible) { _recipeMenu.Visibility = Visibility.Collapsed; RefreshRecent(); SyncPicker(); }
             Reposition();
         }
 
@@ -942,8 +1286,8 @@ namespace Kadr
             {
                 _palette.Measure(inf);
                 var ps = _palette.DesiredSize;
-                // à hauteur du bouton couleur (11 outils de 36 px + séparateur)
-                double py = Math.Clamp(ty + 4 + 11 * 36 + 9 - 4, mon.Top + pad, Math.Max(mon.Top + pad, mon.Bottom - pad - ps.Height));
+                // aligné sur le bas de la barre d'outils : ne recouvre jamais la barre d'actions
+                double py = Math.Clamp(ty + tb.Height - ps.Height, mon.Top + pad, Math.Max(mon.Top + pad, mon.Bottom - pad - ps.Height));
                 double px = tx > L ? tx + tb.Width + gap : tx - gap - ps.Width;
                 if (px + ps.Width > mon.Right - pad || px < mon.Left + pad) px = tx - gap - ps.Width;
                 Place(_palette, px, py, ps, k);
@@ -963,10 +1307,26 @@ namespace Kadr
 
         // ------------------------------------------------------------------ points d'entrée pour l'autotest
 
+        internal void TestMoveAnnotation(Annotation a, Vector d)
+        {
+            SelectedAnnotation = a;
+            a.Offset(d);
+            PushEdit(() => a.Offset(-d), () => a.Offset(d));
+            _annLayer.InvalidateVisual();
+        }
+
+        internal Annotation TestHit(Point px) => HitAnnotation(px);
+        internal void TestDeleteSelected() => DeleteSelected();
+        internal void TestPick(Point px) { SetTool(ToolKind.Arrow); SetTool(ToolKind.Picker); PickColor(px); }
+        internal void TestShowPalette() => SetPaletteVisible(true);
+        internal void TestToggleAutoWindows() => ToggleAutoWindows();
+        internal bool StartBarVisible => _startBar.Visibility == Visibility.Visible;
+        internal void TestSetHover(Annotation a) { HoverAnnotation = a; _annLayer.InvalidateVisual(); }
+
         internal void TestSetCursor(Point px)
         {
             CursorPx = px;
-            if (Selection == null) Hover = FindWindow(px);
+            if (Selection == null) { Hover = FindWindow(px); UpdateStartBar(); }
             _chrome.InvalidateVisual();
         }
 
@@ -1000,6 +1360,15 @@ namespace Kadr
             foreach (var a in _v.Annotations) a.Render(dc);
             _v.Current?.Render(dc);
             if (clip) dc.Pop();
+            // Contour pointillé de l'élément survolé ou choisi : on voit ce qu'on va déplacer
+            var mark = _v.HoverAnnotation ?? _v.SelectedAnnotation;
+            if (mark != null && _v.Annotations.Contains(mark))
+            {
+                var b = mark.Bounds;
+                b.Inflate(4 * _v.Scale, 4 * _v.Scale);
+                var pen = new Pen(Theme.Accent, 1.5 * _v.Scale) { DashStyle = new DashStyle(new[] { 3.0, 2.0 }, 0) };
+                dc.DrawRoundedRectangle(null, pen, b, 4 * _v.Scale, 4 * _v.Scale);
+            }
             dc.Pop();
         }
     }

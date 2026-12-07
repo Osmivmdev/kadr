@@ -51,6 +51,7 @@ namespace Kadr
         public const string Scroll = "capture.defilement";
         public const string Video = "enregistrer.video";
         public const string Gif = "enregistrer.gif";
+        public const string Settings = "reglages";
         public const string RecipePrefix = "recette:";
 
         public static readonly (string Id, string Label, string Default)[] All =
@@ -62,6 +63,7 @@ namespace Kadr
             (Scroll, "Capture avec défilement", "Ctrl+Alt+S"),
             (Video, "Enregistrer une vidéo", "Ctrl+Alt+R"),
             (Gif, "Enregistrer un GIF", "Ctrl+Alt+G"),
+            (Settings, "Ouvrir les réglages", "Ctrl+Alt+P"),
         };
 
         public static Dictionary<string, string> Defaults() => All.ToDictionary(a => a.Id, a => a.Default);
@@ -78,6 +80,10 @@ namespace Kadr
         public int Thickness { get; set; } = 1;
         public bool KeepHistory { get; set; } = true;
         public bool FirstRunDone { get; set; }
+        /// <summary>Au survol, la fenêtre sous la souris est proposée (un clic la capture).</summary>
+        public bool AutoDetectWindows { get; set; } = true;
+        /// <summary>Couleurs choisies à la roue, au code ou à la pipette (les plus récentes d'abord).</summary>
+        public List<string> CustomColors { get; set; } = new List<string>();
 
         // ---- Apparence : "auto" (comme Windows), "light", "dark" ; accent : "kadr", "windows" ou #RRGGBB
         public string ThemeMode { get; set; } = "auto";
@@ -87,6 +93,8 @@ namespace Kadr
         public Dictionary<string, string> Hotkeys { get; set; } = HotkeyIds.Defaults();
         /// <summary>Kadr passe devant les autres applis (ShareX, Lightshot…) pour la touche Impr. écran.</summary>
         public bool ForcePrintScreen { get; set; } = true;
+        /// <summary>Win+Maj+S ouvre Kadr au lieu de l'Outil Capture de Windows.</summary>
+        public bool ReplaceWinShiftS { get; set; } = true;
 
         // ---- Recettes
         public List<Recipe> Recipes { get; set; } = Recipe.Defaults();
@@ -98,7 +106,9 @@ namespace Kadr
         public bool RedactKeys { get; set; } = true;
         public bool RedactCards { get; set; } = true;
         public bool RedactIban { get; set; } = true;
-        public bool RedactPhones { get; set; }
+        public bool RedactPhones { get; set; } = true;
+        /// <summary>Identité : n° de sécurité sociale, date de naissance, adresse, identifiants de connexion.</summary>
+        public bool RedactIdentity { get; set; } = true;
 
         // ---- Enregistrement
         public int VideoFps { get; set; } = 30;
@@ -106,6 +116,9 @@ namespace Kadr
         public bool RecordCursor { get; set; } = true;
         /// <summary>Défilement : "lent", "normal", "rapide".</summary>
         public string ScrollSpeed { get; set; } = "normal";
+
+        /// <summary>Version du format des réglages (pour adapter ceux d'une version précédente).</summary>
+        public int SchemaVersion { get; set; }
 
         /// <summary>Dernier passage de l'installateur dont les choix ont été repris (voir App.ApplySetupChoices).</summary>
         public string SetupStamp { get; set; } = "";
@@ -137,6 +150,15 @@ namespace Kadr
                 r.Steps.RemoveAll(st => !RecipeSteps.All.Any(a => a.Id == st)); // étape qui n'existe plus
             }
             if (FindRecipe(EnterRecipe) == null) EnterRecipe = Recipes[0].Id;
+            CustomColors ??= new List<string>();
+            if (SchemaVersion < 2)
+            {
+                // 0.2.1 : téléphones masqués par défaut, Win+Maj+S suit « Impr. écran ouvre toujours Kadr »
+                RedactPhones = true;
+                RedactIdentity = true;
+                ReplaceWinShiftS = ForcePrintScreen;
+                SchemaVersion = 2;
+            }
             if (ThemeMode != "light" && ThemeMode != "dark") ThemeMode = "auto";
             if (string.IsNullOrWhiteSpace(Accent)) Accent = "kadr";
             VideoFps = VideoFps >= 50 ? 60 : 30;

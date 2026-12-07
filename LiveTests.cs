@@ -58,6 +58,80 @@ namespace Kadr
             Application.Current.Shutdown(code);
         }
 
+        /// <summary>
+        /// Kadr.exe --record-test dossier : une fenêtre de test animée s'ouvre quelques secondes ; Kadr l'enregistre
+        /// en vrai (cadre, barre de contrôle, capture régulière) en MP4 puis en GIF, et relit les fichiers.
+        /// </summary>
+        public static async void RunRecord(string dir)
+        {
+            var report = new StringBuilder();
+            int code = 0;
+            Window w = null;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                Paths.Override = dir;
+                var s = new AppSettings();
+                (Application.Current as App)?.TestSetSettings(s);
+                Theme.Apply(s);
+                var box = new Border { Width = 80, Height = 80, CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(Color.FromRgb(0x3D, 0x7B, 0xFF)), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+                var move = new TranslateTransform();
+                box.RenderTransform = move;
+                var stage = new Grid { Background = Brushes.White };
+                stage.Children.Add(new TextBlock { Text = "Kadr · essai d'enregistrement", FontSize = 22, Margin = new Thickness(20), Foreground = Brushes.Black });
+                stage.Children.Add(box);
+                w = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Topmost = true, ShowActivated = false, ShowInTaskbar = false, Content = stage, Width = 640, Height = 400, Left = 160, Top = 140, Title = "Kadr test enregistrement" };
+                w.Show();
+                var anim = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+                double t = 0;
+                anim.Tick += (o, e) => { t += 0.05; move.X = 280 + 240 * Math.Sin(t); move.Y = 160 + 100 * Math.Cos(t * 1.3); };
+                anim.Start();
+                await Task.Delay(600);
+
+                var hwnd = new WindowInteropHelper(w).Handle;
+                Native.GetWindowRect(hwnd, out var rc);
+                var zone = new Int32Rect(rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top);
+                Recorder.ShowResult = false;
+                foreach (var kind in new[] { RecordKind.Video, RecordKind.Gif })
+                {
+                    var done = new TaskCompletionSource<(string, int, long)>();
+                    Action<string, int, long> h = (p, n, ms) => done.TrySetResult((p, n, ms));
+                    Recorder.Finished += h;
+                    Recorder.Start(zone, kind, s);
+                    bool started = Recorder.Current != null;
+                    await Task.Delay(3000);
+                    Recorder.Current?.Stop();
+                    var finished = await Task.WhenAny(done.Task, Task.Delay(30000));
+                    Recorder.Finished -= h;
+                    if (finished != done.Task) { report.AppendLine($"ÉCHEC {kind} : l'enregistrement ne se termine pas (démarré : {started})"); code = 1; continue; }
+                    var (path, frames, length) = done.Task.Result;
+                    long size = path != null && File.Exists(path) ? new FileInfo(path).Length : 0;
+                    report.AppendLine($"{kind} : {frames} images en {length / 1000.0:0.0} s → {Path.GetFileName(path)} ({size / 1024} Ko)");
+                    bool ok = path != null && size > 1000 && frames >= (kind == RecordKind.Video ? 60 : 30);
+                    if (ok && kind == RecordKind.Video)
+                    {
+                        var (duration, vw, vh, _, _, _) = await SelfTest.ProbeMp4(path);
+                        report.AppendLine($"      relu : {vw}×{vh}, {duration.TotalSeconds:0.0} s");
+                        ok = vw == (zone.Width & ~1) && duration.TotalSeconds > 2;
+                    }
+                    if (ok && kind == RecordKind.Gif)
+                    {
+                        using var fs = File.OpenRead(path);
+                        int n = new GifBitmapDecoder(fs, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.Count;
+                        report.AppendLine($"      relu : {n} images");
+                        ok = n > 10;
+                    }
+                    report.AppendLine((ok ? "OK    " : "ÉCHEC ") + $"enregistrement {kind} réel");
+                    if (!ok) code = 1;
+                }
+                anim.Stop();
+            }
+            catch (Exception ex) { report.AppendLine("ERREUR : " + ex); code = 1; }
+            finally { w?.Close(); }
+            File.WriteAllText(Path.Combine(dir, "rapport-enregistrement.txt"), report.ToString(), new UTF8Encoding(true));
+            Application.Current.Shutdown(code);
+        }
+
         static void SavePng(byte[] bgra, int w, int h, string path)
         {
             var img = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, bgra, w * 4);

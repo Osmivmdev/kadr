@@ -259,8 +259,14 @@ namespace Kadr
             bool moved = Native.SetCursorPos(cx, cy);
             Thread.Sleep(120);
             Native.GetCursorPos(out var placed);
+            // La fenêtre visée passe au premier plan : la molette lui arrive même si Windows ne fait pas
+            // défiler les fenêtres inactives sous la souris.
+            var target = GetAncestor(Native.WindowFromPoint(new Native.POINT { X = cx, Y = cy }), 2);
+            if (target != IntPtr.Zero) Native.SetForegroundWindow(target);
+            Thread.Sleep(80);
             Log.Write($"Défilement : zone {r.X},{r.Y} {r.Width}×{r.Height}, souris placée={moved} en {placed.X},{placed.Y} (visé {cx},{cy})");
-            stitch.Add(grab.Grab());
+            var last = grab.Grab();
+            stitch.Add(last);
             int idle = 0;
             for (int i = 0; i < 250 && stitch.Height < 38000; i++)
             {
@@ -268,25 +274,39 @@ namespace Kadr
                 Native.GetCursorPos(out var p);
                 if (Math.Abs(p.X - placed.X) > 6 || Math.Abs(p.Y - placed.Y) > 6) { Log.Write($"Défilement arrêté : souris déplacée en {p.X},{p.Y}"); break; }
                 Native.Wheel(-120 * notches);
-                // attendre la fin du défilement doux : deux images identiques de suite
-                Thread.Sleep(70);
-                var f = grab.Grab();
+                // 1. attendre que la page commence à bouger (certaines applis réagissent après 100 à 300 ms)
+                byte[] f = null;
                 var clock = Stopwatch.StartNew();
-                while (clock.ElapsedMilliseconds < 1200)
+                while (clock.ElapsedMilliseconds < 900)
                 {
-                    Thread.Sleep(45);
+                    Thread.Sleep(35);
+                    var g = grab.Grab();
+                    if (!g.AsSpan().SequenceEqual(last)) { f = g; break; }
+                }
+                if (f == null)
+                {
+                    if (++idle >= 3) { Log.Write($"Défilement terminé : la page ne bouge plus ({stitch.Frames} images, décalage {stitch.LastShift} px)"); break; }
+                    continue;
+                }
+                // 2. attendre la fin du défilement doux : deux images identiques de suite
+                clock.Restart();
+                while (clock.ElapsedMilliseconds < 1500)
+                {
+                    Thread.Sleep(50);
                     var g = grab.Grab();
                     if (g.AsSpan().SequenceEqual(f)) break;
                     f = g;
                 }
+                last = f;
                 if (stitch.Add(f)) { idle = 0; progress(stitch.Frames); }
-                else if (++idle >= 2) { Log.Write($"Défilement terminé : la page ne bouge plus ({stitch.Frames} images, décalage {stitch.LastShift} px)"); break; }
+                else if (++idle >= 3) { Log.Write($"Défilement terminé : alignement impossible ou fin de page ({stitch.Frames} images)"); break; }
             }
             Native.SetCursorPos(saved.X, saved.Y);
             return (stitch.Finish(), stitch.Frames);
         }
 
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     }
 
     /// <summary>Petite pilule flottante sous la zone (absente des captures), pour suivre une opération.</summary>
