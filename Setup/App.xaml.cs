@@ -159,7 +159,9 @@ namespace KadrSetup
                     Dir = dir,
                     MakeDefault = !a.Has("--no-default"),
                     StartWithWindows = !a.Has("--no-startup"),
-                    DesktopShortcut = a.Has("--desktop")
+                    DesktopShortcut = a.Has("--desktop"),
+                    // Mise à jour silencieuse : Kadr garde son apparence et ses réglages
+                    WriteChoices = existing == null
                 };
                 Engine.Install(o, target, payload, null, ExePath, ChildMode.Auto);
                 if (a.Has("--launch")) Engine.LaunchKadr(dir);

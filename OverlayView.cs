@@ -14,8 +14,8 @@ using System.Windows.Threading;
 
 namespace Kadr
 {
-    public enum CaptureMode { Region, LastRegion, FullScreen }
-    public enum OverlayAction { Copy, Save, Pin, Ocr, Cancel }
+    public enum CaptureMode { Region, LastRegion, FullScreen, Scroll, Video, Gif, Recipe }
+    public enum OverlayAction { Enter, Copy, Save, Pin, Ocr, Cancel, Scroll, Video, Gif, Recipe, Settings }
     enum DragKind { None, NewSelection, Move, Resize, Draw }
 
     /// <summary>
@@ -54,13 +54,20 @@ namespace Kadr
         readonly ChromeLayer _chrome;
         readonly Border _surface;
         readonly Canvas _ui;
-        readonly Border _toolBar, _actionBar, _palette;
+        readonly GlassPanel _toolBar, _actionBar, _palette, _recipeMenu;
+        public readonly CaptureMode Mode;
+        /// <summary>Recette lancée dès que la zone est tracée (mode Recipe), ou choisie dans le menu.</summary>
+        public Recipe PendingRecipe { get; private set; }
+        public bool Redacting { get; private set; }
         readonly Dictionary<ToolKind, Button> _toolButtons = new Dictionary<ToolKind, Button>();
         Button _colorButton, _undoButton, _redoButton;
         Ellipse _colorDot;
         Rectangle _thicknessBar;
 
         public event Action<OverlayAction> ActionRequested;
+
+        /// <summary>Le mode demande une action dès que la zone est tracée (défilement, vidéo, GIF, recette).</summary>
+        public bool InstantMode => Mode == CaptureMode.Scroll || Mode == CaptureMode.Video || Mode == CaptureMode.Gif || Mode == CaptureMode.Recipe;
 
         public bool IsDragging => _drag != DragKind.None;
         public bool IsEditing => Selection != null && _drag != DragKind.NewSelection;
@@ -72,10 +79,12 @@ namespace Kadr
         double StepRadiusPx => new[] { 11.0, 14.0, 18.0 }[ThicknessLevel] * Scale;
         double BlockPx => new[] { 8.0, 12.0, 18.0 }[ThicknessLevel] * Scale;
 
-        public OverlayView(CaptureResult cap, AppSettings settings, CaptureMode mode)
+        public OverlayView(CaptureResult cap, AppSettings settings, CaptureMode mode, Recipe recipe = null)
         {
             Cap = cap;
             _settings = settings;
+            Mode = mode;
+            PendingRecipe = recipe;
             CurrentColor = settings.GetColor();
             ThicknessLevel = Math.Clamp(settings.Thickness, 0, 2);
             Focusable = true;
@@ -104,9 +113,11 @@ namespace Kadr
             _toolBar = BuildToolBar();
             _actionBar = BuildActionBar();
             _palette = BuildPalette();
+            _recipeMenu = BuildRecipeMenu();
             _ui.Children.Add(_toolBar);
             _ui.Children.Add(_actionBar);
             _ui.Children.Add(_palette);
+            _ui.Children.Add(_recipeMenu);
             SetBarsVisible(false);
 
             _surface.MouseLeftButtonDown += OnMouseDown;
@@ -317,7 +328,11 @@ namespace Kadr
             {
                 case DragKind.NewSelection:
                     if (!_dragMoved && Hover is Int32Rect h) Selection = new Rect(h.X, h.Y, h.Width, h.Height);
-                    if (Selection is Rect r && r.Width >= 2 && r.Height >= 2) EnterEditing();
+                    if (Selection is Rect r && r.Width >= 2 && r.Height >= 2)
+                    {
+                        if (InstantMode) { _chrome.InvalidateVisual(); Request(InstantAction()); return; }
+                        EnterEditing();
+                    }
                     else Selection = null;
                     break;
                 case DragKind.Move:
@@ -332,6 +347,14 @@ namespace Kadr
             }
             _chrome.InvalidateVisual();
         }
+
+        OverlayAction InstantAction() => Mode switch
+        {
+            CaptureMode.Scroll => OverlayAction.Scroll,
+            CaptureMode.Video => OverlayAction.Video,
+            CaptureMode.Gif => OverlayAction.Gif,
+            _ => OverlayAction.Recipe
+        };
 
         void CancelDrag()
         {
@@ -430,10 +453,32 @@ namespace Kadr
                 case Key.Escape:
                     if (_drag != DragKind.None) CancelDrag();
                     else if (_palette.Visibility == Visibility.Visible) SetPaletteVisible(false);
+                    else if (_recipeMenu.Visibility == Visibility.Visible) SetRecipeMenuVisible(false);
                     else Request(OverlayAction.Cancel);
                     break;
                 case Key.Enter:
-                    if (IsEditing) Request(OverlayAction.Copy);
+                    if (IsEditing) Request(OverlayAction.Enter);
+                    break;
+                case Key.D when ctrl:
+                    if (IsEditing) Request(OverlayAction.Scroll);
+                    break;
+                case Key.R when ctrl:
+                    if (IsEditing) Request(OverlayAction.Video);
+                    break;
+                case Key.G when ctrl:
+                    if (IsEditing) Request(OverlayAction.Gif);
+                    break;
+                case Key.OemComma when ctrl:
+                    Request(OverlayAction.Settings);
+                    break;
+                case Key.M when !ctrl && IsEditing:
+                    RedactNow();
+                    break;
+                case >= Key.D1 and <= Key.D9 when !ctrl && IsEditing:
+                    RunRecipe(key - Key.D1);
+                    break;
+                case >= Key.NumPad1 and <= Key.NumPad9 when !ctrl && IsEditing:
+                    RunRecipe(key - Key.NumPad1);
                     break;
                 case Key.C when ctrl:
                     if (IsEditing) Request(OverlayAction.Copy);
@@ -513,12 +558,12 @@ namespace Kadr
             catch (Exception ex) { Log.Write("Couleur : " + ex.Message); }
         }
 
-        void Flash(string message)
+        void Flash(string message, int ms = 1800)
         {
             FlashMessage = message;
             _chrome.InvalidateVisual();
             _flashTimer?.Stop();
-            _flashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
+            _flashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
             _flashTimer.Tick += (s, e) => { _flashTimer.Stop(); FlashMessage = null; _chrome.InvalidateVisual(); };
             _flashTimer.Start();
         }
@@ -526,7 +571,47 @@ namespace Kadr
         void Request(OverlayAction action)
         {
             if (_textBox != null) CommitText();
+            SetRecipeMenuVisible(false);
             ActionRequested?.Invoke(action);
+        }
+
+        void RunRecipe(int index)
+        {
+            if (index < 0 || index >= _settings.Recipes.Count) return;
+            PendingRecipe = _settings.Recipes[index];
+            Request(OverlayAction.Recipe);
+        }
+
+        /// <summary>Masque tout de suite les infos sensibles de la zone (pixellisation annulable avec Ctrl+Z).</summary>
+        public async void RedactNow()
+        {
+            if (Redacting || Selection is not Rect) return;
+            Redacting = true;
+            Flash("Recherche des infos sensibles…", 8000);
+            try
+            {
+                var sel = SelectionPixels;
+                var crop = new CroppedBitmap(Cap.Image, sel);
+                crop.Freeze();
+                var hits = await Redactor.DetectAsync(crop, _settings);
+                foreach (var h in hits)
+                {
+                    var r = new Rect(h.Rect.X + sel.X, h.Rect.Y + sel.Y, h.Rect.Width, h.Rect.Height);
+                    AddAnnotation(new PixelateAnnotation(Cap, r, Math.Max(6, r.Height / 2.2)));
+                }
+                Flash(Redactor.Describe(hits));
+            }
+            catch (Exception ex) { Log.Write("Masquage : " + ex); Flash("Masquage impossible"); }
+            finally { Redacting = false; }
+        }
+
+        /// <summary>Pour l'autotest : masque et attend la fin.</summary>
+        internal async System.Threading.Tasks.Task<int> TestRedactAsync()
+        {
+            int before = Annotations.Count;
+            RedactNow();
+            while (Redacting) await System.Threading.Tasks.Task.Delay(20);
+            return Annotations.Count - before;
         }
 
         // ------------------------------------------------------------------ annotations
@@ -636,30 +721,23 @@ namespace Kadr
             if (_redoButton != null) _redoButton.IsEnabled = _redo.Count > 0;
         }
 
-        // ------------------------------------------------------------------ barres d'outils
+        // ------------------------------------------------------------------ barres d'outils (verre dépoli)
 
         static Style FindStyle(string key) => (Style)Application.Current.FindResource(key);
 
         Button IconButton(object content, string tip) => new Button { Style = FindStyle("KadrIconButton"), Content = content, ToolTip = tip };
 
-        static Border MakePanel(UIElement child)
+        GlassPanel MakePanel(UIElement child) => new GlassPanel(Cap.Image, child, 12, new Thickness(4));
+
+        static Border Divider(bool vertical)
         {
-            var border = new Border
-            {
-                Background = Theme.Panel,
-                BorderBrush = Theme.PanelBorder,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(4),
-                Child = child,
-                Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.5, Color = Colors.Black }
-            };
-            TextElement.SetForeground(border, Theme.Text);
-            border.MouseDown += (s, e) => e.Handled = true;
-            return border;
+            var b = new Border { Background = Theme.Separator };
+            if (vertical) { b.Width = 1; b.Margin = new Thickness(5, 7, 5, 7); }
+            else { b.Height = 1; b.Margin = new Thickness(7, 4, 7, 4); }
+            return b;
         }
 
-        Border BuildToolBar()
+        GlassPanel BuildToolBar()
         {
             var stack = new StackPanel();
             AddTool(stack, ToolKind.None, Icons.Select, "Déplacer la zone (V)");
@@ -672,7 +750,10 @@ namespace Kadr
             AddTool(stack, ToolKind.Text, Icons.Text, "Texte (T)");
             AddTool(stack, ToolKind.Step, Icons.Step, "Étape numérotée (N)");
             AddTool(stack, ToolKind.Pixelate, Icons.Pixelate, "Flouter (B)");
-            stack.Children.Add(new Border { Height = 1, Background = Theme.PanelBorder, Margin = new Thickness(6, 4, 6, 4) });
+            var redact = IconButton(Icons.Make(Icons.EyeSlash), "Masquer les infos sensibles (M)");
+            redact.Click += (s, e) => RedactNow();
+            stack.Children.Add(redact);
+            stack.Children.Add(Divider(false));
 
             _colorDot = new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(CurrentColor), Stroke = Brushes.White, StrokeThickness = 2 };
             _colorButton = IconButton(_colorDot, "Couleur");
@@ -702,39 +783,81 @@ namespace Kadr
             panel.Children.Add(b);
         }
 
-        Border BuildActionBar()
+        GlassPanel BuildActionBar()
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(ActionButton(Icons.Copy, "Copier", "Entrée", OverlayAction.Copy, true));
-            row.Children.Add(ActionButton(Icons.Save, "Enregistrer", "Ctrl+S", OverlayAction.Save));
-            row.Children.Add(ActionButton(Icons.Ocr, "Texte", "Ctrl+T", OverlayAction.Ocr));
-            row.Children.Add(ActionButton(Icons.Pin, "Épingler", "Ctrl+P", OverlayAction.Pin));
-            var close = IconButton(Icons.Make(Icons.Close), "Fermer (Échap)");
-            close.Click += (s, e) => Request(OverlayAction.Cancel);
-            row.Children.Add(close);
+            var enter = _settings.FindRecipe(_settings.EnterRecipe);
+            string enterLabel = enter == null || enter.Id == "copier" ? "Copier" : enter.Name;
+            row.Children.Add(LabeledButton(Icons.Copy, enterLabel, "⏎", OverlayAction.Enter, true));
+            row.Children.Add(ActionIcon(Icons.Save, "Enregistrer sous… (Ctrl+S)", OverlayAction.Save));
+            row.Children.Add(ActionIcon(Icons.Ocr, "Copier le texte (Ctrl+T)", OverlayAction.Ocr));
+            row.Children.Add(ActionIcon(Icons.Pin, "Épingler (Ctrl+P)", OverlayAction.Pin));
+            row.Children.Add(Divider(true));
+            row.Children.Add(ActionIcon(Icons.Scroll, "Capture avec défilement (Ctrl+D)", OverlayAction.Scroll));
+            row.Children.Add(ActionIcon(Icons.Video, "Enregistrer une vidéo (Ctrl+R)", OverlayAction.Video));
+            var gif = new Button { Style = FindStyle("KadrIconButton"), ToolTip = "Enregistrer un GIF (Ctrl+G)", Content = new TextBlock { Text = "GIF", FontSize = 10.5, FontWeight = FontWeights.Bold } };
+            gif.Click += (s, e) => Request(OverlayAction.Gif);
+            row.Children.Add(gif);
+            row.Children.Add(Divider(true));
+            var recipes = IconButton(Icons.Make(Icons.Wand), "Recettes (1 à 9)");
+            recipes.Click += (s, e) => SetRecipeMenuVisible(_recipeMenu.Visibility != Visibility.Visible);
+            row.Children.Add(recipes);
+            row.Children.Add(ActionIcon(Icons.Gear, "Réglages (Ctrl+,)", OverlayAction.Settings));
+            row.Children.Add(ActionIcon(Icons.Close, "Fermer (Échap)", OverlayAction.Cancel));
             return MakePanel(row);
         }
 
-        Button ActionButton(string icon, string label, string shortcut, OverlayAction action, bool primary = false)
+        Button ActionIcon(string icon, string tip, OverlayAction action)
         {
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(Icons.Make(icon, 16));
-            sp.Children.Add(new TextBlock { Text = label, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            sp.Children.Add(new TextBlock
-            {
-                Text = shortcut,
-                Margin = new Thickness(7, 0, 0, 0),
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Opacity = 0.7,
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            var b = new Button { Style = FindStyle("KadrActionButton"), Content = sp, Tag = primary ? "primary" : null, ToolTip = $"{label} ({shortcut})" };
+            var b = IconButton(Icons.Make(icon), tip);
             b.Click += (s, e) => Request(action);
             return b;
         }
 
-        Border BuildPalette()
+        Button LabeledButton(string icon, string label, string shortcut, OverlayAction action, bool primary = false)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(Icons.Make(icon, 16));
+            sp.Children.Add(new TextBlock { Text = label, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold });
+            sp.Children.Add(new TextBlock { Text = shortcut, Margin = new Thickness(7, 0, 0, 0), FontSize = 12, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center });
+            var b = new Button { Style = FindStyle("KadrActionButton"), Content = sp, Tag = primary ? "primary" : null, ToolTip = $"{label} (Entrée)" };
+            b.Click += (s, e) => Request(action);
+            return b;
+        }
+
+        GlassPanel BuildRecipeMenu()
+        {
+            var stack = new StackPanel { MinWidth = 250 };
+            var title = new TextBlock { Text = "Recettes", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Opacity = 0.6, Margin = new Thickness(10, 4, 10, 4) };
+            stack.Children.Add(title);
+            for (int i = 0; i < _settings.Recipes.Count && i < 9; i++)
+            {
+                var r = _settings.Recipes[i];
+                int index = i;
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var texts = new StackPanel();
+                texts.Children.Add(new TextBlock { Text = r.Name, FontSize = 13 });
+                texts.Children.Add(new TextBlock { Text = r.Summary, FontSize = 11, Opacity = 0.62, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 });
+                g.Children.Add(texts);
+                var key = new TextBlock { Text = (i + 1).ToString(), FontSize = 12, FontWeight = FontWeights.SemiBold, Opacity = 0.6, Margin = new Thickness(18, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(key, 1);
+                g.Children.Add(key);
+                var b = new Button { Style = FindStyle("KadrActionButton"), Content = g, Height = double.NaN, Padding = new Thickness(10, 5, 10, 5), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                b.Click += (s, e) => RunRecipe(index);
+                stack.Children.Add(b);
+            }
+            stack.Children.Add(Divider(false));
+            var manage = new Button { Style = FindStyle("KadrActionButton"), Content = new TextBlock { Text = "Gérer les recettes…", FontSize = 12.5 }, Height = 30, HorizontalContentAlignment = HorizontalAlignment.Left };
+            manage.Click += (s, e) => { (Application.Current as App)?.ShowSettingsLater("recettes"); Request(OverlayAction.Cancel); };
+            stack.Children.Add(manage);
+            var panel = MakePanel(stack);
+            panel.Visibility = Visibility.Collapsed;
+            return panel;
+        }
+
+        GlassPanel BuildPalette()
         {
             var grid = new UniformGrid { Columns = 4 };
             foreach (var hex in Theme.Palette)
@@ -762,13 +885,29 @@ namespace Kadr
             var v = visible ? Visibility.Visible : Visibility.Collapsed;
             _toolBar.Visibility = v;
             _actionBar.Visibility = v;
-            if (!visible) _palette.Visibility = Visibility.Collapsed;
+            if (!visible) { _palette.Visibility = Visibility.Collapsed; _recipeMenu.Visibility = Visibility.Collapsed; }
         }
 
         void SetPaletteVisible(bool visible)
         {
             _palette.Visibility = visible && Selection != null ? Visibility.Visible : Visibility.Collapsed;
+            if (visible) _recipeMenu.Visibility = Visibility.Collapsed;
             Reposition();
+        }
+
+        void SetRecipeMenuVisible(bool visible)
+        {
+            if (_recipeMenu == null) return;
+            _recipeMenu.Visibility = visible && Selection != null ? Visibility.Visible : Visibility.Collapsed;
+            if (visible) _palette.Visibility = Visibility.Collapsed;
+            Reposition();
+        }
+
+        static void Place(GlassPanel p, double x, double y, Size size, double k)
+        {
+            Canvas.SetLeft(p, x);
+            Canvas.SetTop(p, y);
+            p.SetBackdropOrigin(x, y, size, k);
         }
 
         void Reposition()
@@ -777,7 +916,7 @@ namespace Kadr
             double k = Scale;
             var mon = MonitorDip(new Point(s.X + s.Width / 2, s.Y + s.Height / 2));
             double L = s.Left / k, T = s.Top / k, R = s.Right / k, B = s.Bottom / k;
-            const double gap = 8, pad = 6;
+            const double gap = 10, pad = 8;
             var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
             _toolBar.Measure(inf);
             _actionBar.Measure(inf);
@@ -788,8 +927,7 @@ namespace Kadr
             if (tx + tb.Width > mon.Right - pad) tx = L - gap - tb.Width;
             if (tx < mon.Left + pad) tx = R - gap - tb.Width;
             double ty = Math.Clamp(T, mon.Top + pad, Math.Max(mon.Top + pad, mon.Bottom - pad - tb.Height));
-            Canvas.SetLeft(_toolBar, tx);
-            Canvas.SetTop(_toolBar, ty);
+            Place(_toolBar, tx, ty, tb, k);
 
             double ax = Math.Clamp(R - ab.Width, mon.Left + pad, Math.Max(mon.Left + pad, mon.Right - pad - ab.Width));
             double ay = B + gap;
@@ -798,19 +936,28 @@ namespace Kadr
             var toolRect = new Rect(tx, ty, tb.Width, tb.Height);
             if (new Rect(ax, ay, ab.Width, ab.Height).IntersectsWith(toolRect))
                 ax = Math.Max(mon.Left + pad, tx - gap - ab.Width);
-            Canvas.SetLeft(_actionBar, ax);
-            Canvas.SetTop(_actionBar, ay);
+            Place(_actionBar, ax, ay, ab, k);
 
             if (_palette.Visibility == Visibility.Visible)
             {
                 _palette.Measure(inf);
                 var ps = _palette.DesiredSize;
-                // à hauteur du bouton couleur (10 outils de 36 px + séparateur)
-                double py = Math.Clamp(ty + 4 + 10 * 36 + 9 - 4, mon.Top + pad, Math.Max(mon.Top + pad, mon.Bottom - pad - ps.Height));
+                // à hauteur du bouton couleur (11 outils de 36 px + séparateur)
+                double py = Math.Clamp(ty + 4 + 11 * 36 + 9 - 4, mon.Top + pad, Math.Max(mon.Top + pad, mon.Bottom - pad - ps.Height));
                 double px = tx > L ? tx + tb.Width + gap : tx - gap - ps.Width;
                 if (px + ps.Width > mon.Right - pad || px < mon.Left + pad) px = tx - gap - ps.Width;
-                Canvas.SetLeft(_palette, px);
-                Canvas.SetTop(_palette, py);
+                Place(_palette, px, py, ps, k);
+            }
+            if (_recipeMenu.Visibility == Visibility.Visible)
+            {
+                _recipeMenu.Measure(inf);
+                var rs = _recipeMenu.DesiredSize;
+                // au-dessus (ou au-dessous) de la barre d'actions, aligné à droite
+                double rx = Math.Clamp(ax + ab.Width - rs.Width, mon.Left + pad, Math.Max(mon.Left + pad, mon.Right - pad - rs.Width));
+                double ry = ay > B ? ay + ab.Height + 6 : ay - 6 - rs.Height;
+                if (ry + rs.Height > mon.Bottom - pad) ry = ay - 6 - rs.Height;
+                if (ry < mon.Top + pad) ry = ay + ab.Height + 6;
+                Place(_recipeMenu, rx, ry, rs, k);
             }
         }
 

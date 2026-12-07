@@ -6,7 +6,7 @@ using System.Windows.Shapes;
 
 namespace Kadr
 {
-    /// <summary>Icônes au trait, dessinées dans une grille de 20 × 20 (mêmes tracés que les maquettes).</summary>
+    /// <summary>Icônes au trait fin (style SF Symbols), dessinées dans une grille de 20 × 20.</summary>
     public static class Icons
     {
         public const string Select = "M5,3 L16,9 L11,10.5 L9,16 Z";
@@ -31,21 +31,68 @@ namespace Kadr
         public const string Trash = "M4,6 H16 M8,6 V4 H12 V6 M6,6 L7,17 H13 L14,6";
         public const string Open = "M11,3 H17 V9 M17,3 L9,11 M14,12 V17 H3 V6 H8";
 
+        public const string Scroll = "M5.5,2.5 H14.5 V9.5 M5.5,2.5 V17.5 H9.5 M11,12 L13.5,14.5 L16,12 M11,15 L13.5,17.5 L16,15";
+        public const string Video = "M2.5,6 H13 V14 H2.5 Z M13,8.5 L17.5,6 V14 L13,11.5";
+        public const string Film = "M3,4 H17 V16 H3 Z M6,4 V16 M14,4 V16 M3,7.5 H6 M3,12.5 H6 M14,7.5 H17 M14,12.5 H17";
+        public const string Gear = "M10,6.6 A3.4,3.4 0 1 0 10,13.4 A3.4,3.4 0 1 0 10,6.6 Z M10,1.8 V4.2 M10,15.8 V18.2 M1.8,10 H4.2 M15.8,10 H18.2 M4.2,4.2 L5.9,5.9 M14.1,14.1 L15.8,15.8 M4.2,15.8 L5.9,14.1 M14.1,5.9 L15.8,4.2";
+        public const string Wand = "M4,16 L13,7 M11.5,5.5 L14.5,8.5 M15,2.5 V5.5 M13.5,4 H16.5 M6,3 V5 M5,4 H7 M16,11 V13 M15,12 H17";
+        public const string EyeSlash = "M2.5,10 C4.5,6.5 7,5 10,5 C13,5 15.5,6.5 17.5,10 C15.5,13.5 13,15 10,15 C7,15 4.5,13.5 2.5,10 Z M8,10 A2,2 0 1 0 12,10 A2,2 0 1 0 8,10 Z M3.5,16.5 L16.5,3.5";
+        public const string Link = "M8.5,11.5 L11.5,8.5 M7,9.5 L5.5,11 A2.8,2.8 0 0 0 9.5,15 L11,13.5 M13,10.5 L14.5,9 A2.8,2.8 0 0 0 10.5,5 L9,6.5";
+        public const string Sparkles = "M9,2.5 L10.4,7.1 L15,8.5 L10.4,9.9 L9,14.5 L7.6,9.9 L3,8.5 L7.6,7.1 Z M15,12.5 L15.7,14.3 L17.5,15 L15.7,15.7 L15,17.5 L14.3,15.7 L12.5,15 L14.3,14.3 Z";
+        public const string Keyboard = "M2.5,5.5 H17.5 V14.5 H2.5 Z M5.5,8.5 H6 M8.5,8.5 H9 M11.5,8.5 H12 M14.5,8.5 H15 M6,11.5 H14";
+        public const string Appearance = "M10,3 A7,7 0 1 0 10,17 A7,7 0 1 0 10,3 Z M10,3 V17 M10,6 H15.3 M10,9 H16.9 M10,12 H16.5 M10,15 H14";
+        public const string Lock = "M5.5,9.5 H14.5 V16.5 H5.5 Z M7.5,9.5 V7 A2.5,2.5 0 0 1 12.5,7 V9.5";
+        public const string Info = "M3,10 A7,7 0 1 0 17,10 A7,7 0 1 0 3,10 Z M10,9 V14 M10,6.3 V6.4";
+        public const string Viewfinder = "M3,7 V3 H7 M13,3 H17 V7 M17,13 V17 H13 M7,17 H3 V13 M9.2,10 H10.8";
+        public const string Clock = "M10,3 A7,7 0 1 0 10,17 A7,7 0 1 0 10,3 Z M10,6.5 V10 L12.5,11.5";
+        public const string Plus = "M10,4 V16 M4,10 H16";
+        public const string Minus = "M4,10 H16";
+        public const string ChevronDown = "M5,8 L10,13 L15,8";
+        public const string ChevronUp = "M5,12 L10,7 L15,12";
+        public const string Check = "M4.5,10.5 L8,14 L15.5,6";
+        public const string Power = "M10,2.5 V9 M6,5 A6.5,6.5 0 1 0 14,5";
+        public const string Screen = "M2.5,4 H17.5 V14 H2.5 Z M7,17 H13 M10,14 V17";
+        public const string Window = "M3,4 H17 V16 H3 Z M3,7 H17";
+        public const string Timer = "M10,5 A6,6 0 1 0 10,17 A6,6 0 1 0 10,5 Z M10,8 V11 L12,12 M8,2.5 H12";
+        public const string Record = "M10,5 A5,5 0 1 0 10,15 A5,5 0 1 0 10,5 Z";
+
         /// <summary>Crée une icône qui prend la couleur de texte du bouton qui la contient.</summary>
-        public static FrameworkElement Make(string data, double size = 18, double stroke = 1.8)
+        public static FrameworkElement Make(string data, double size = 18, double stroke = 1.6)
         {
-            var path = new Path
-            {
-                Data = Geometry.Parse(data),
-                StrokeThickness = stroke,
-                StrokeLineJoin = PenLineJoin.Round,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round
-            };
+            var path = MakePath(data, stroke);
             path.SetBinding(Shape.StrokeProperty, new Binding("Foreground")
             {
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Control), 1)
             });
+            return Wrap(path, size);
+        }
+
+        /// <summary>Icône d'une couleur donnée (ressource dynamique « Kadr… » ou pinceau).</summary>
+        public static FrameworkElement Colored(string data, Brush brush, double size = 18, double stroke = 1.6)
+        {
+            var path = MakePath(data, stroke);
+            path.Stroke = brush;
+            return Wrap(path, size);
+        }
+
+        public static FrameworkElement Themed(string data, string resourceKey, double size = 18, double stroke = 1.6)
+        {
+            var path = MakePath(data, stroke);
+            path.SetResourceReference(Shape.StrokeProperty, resourceKey);
+            return Wrap(path, size);
+        }
+
+        static Path MakePath(string data, double stroke) => new Path
+        {
+            Data = Geometry.Parse(data),
+            StrokeThickness = stroke,
+            StrokeLineJoin = PenLineJoin.Round,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round
+        };
+
+        static FrameworkElement Wrap(Path path, double size)
+        {
             var canvas = new Canvas { Width = 20, Height = 20 };
             canvas.Children.Add(path);
             return new Viewbox { Width = size, Height = size, Child = canvas, IsHitTestVisible = false };

@@ -24,6 +24,27 @@ namespace KadrSetup
         public bool MakeDefault = true;
         public bool StartWithWindows = true;
         public bool DesktopShortcut;
+        /// <summary>Apparence choisie dans l'assistant : "auto", "light", "dark" ; accent : "kadr", "windows" ou #RRGGBB.</summary>
+        public string ThemeMode = "auto", Accent = "kadr";
+        /// <summary>Faux pour une mise à jour express : Kadr garde ses réglages actuels.</summary>
+        public bool WriteChoices = true;
+    }
+
+    /// <summary>Une autre appli de capture installée sur le PC.</summary>
+    public sealed class Competitor
+    {
+        public string Name, DisplayName, Version, Publisher, UninstallString, DisplayIcon, KeyPath;
+        public RegistryKey Root;
+        public bool Machine;
+
+        public bool StillInstalled
+        {
+            get
+            {
+                try { using (var k = Root.OpenSubKey(KeyPath)) return k != null; }
+                catch { return false; }
+            }
+        }
     }
 
     public struct ProgressInfo
@@ -46,6 +67,7 @@ namespace KadrSetup
     public sealed class Choices
     {
         public bool MakeDefault = true, StartWithWindows = true, DesktopShortcut;
+        public string ThemeMode = "auto", Accent = "kadr";
     }
 
     public sealed class InstallResult
@@ -113,7 +135,8 @@ namespace KadrSetup
         public const string ManifestName = "uninstall.dat";
         public const string ShortcutName = "Kadr.lnk";
 
-        public const string UninstallSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Kadr";
+        public const string UninstallParent = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+        public const string UninstallSubKey = UninstallParent + @"\Kadr";
         public const string RunSubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string RunValue = "Kadr";
         public const string KeyboardSubKey = @"Control Panel\Keyboard";
@@ -133,6 +156,12 @@ namespace KadrSetup
         // Questions de l'assistant
         // =====================================================================
 
+        /// <summary>
+        /// Kadr déjà installé sur ce PC ? Dans l'ordre : l'entrée de Paramètres > Applications (pour l'utilisateur,
+        /// puis pour tous), le dossier noté par la dernière installation, les dossiers habituels, puis un Kadr
+        /// installé en train de tourner. Une entrée dont le dossier a disparu est ignorée.
+        /// Ainsi l'installateur met à jour l'installation existante au lieu d'en créer une seconde.
+        /// </summary>
         public static ExistingInstall FindExisting(Target t)
         {
             foreach (var (root, allUsers) in new[] { (t.UserRoot, false), (t.MachineRoot, true) })
@@ -141,20 +170,206 @@ namespace KadrSetup
                 {
                     using (var k = root.OpenSubKey(UninstallSubKey))
                     {
-                        string dir = k?.GetValue("InstallLocation") as string;
-                        if (!string.IsNullOrEmpty(dir))
-                            return new ExistingInstall { Dir = dir, Version = k.GetValue("DisplayVersion") as string ?? "?", AllUsers = allUsers };
+                        string dir = (k?.GetValue("InstallLocation") as string)?.TrimEnd('\\');
+                        if (!string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, ExeName)))
+                            return new ExistingInstall { Dir = dir, Version = k.GetValue("DisplayVersion") as string ?? FileVersion(dir), AllUsers = allUsers };
+                        if (!string.IsNullOrEmpty(dir)) Log.Write($"Entrée d'installation sans fichiers ignorée : {dir}");
                     }
                 }
                 catch { }
             }
+
+            var candidates = new List<string>();
+            try
+            {
+                using (var setup = t.UserRoot.OpenSubKey(SetupSubKey))
+                    if (setup?.GetValue("InstallDir") is string noted) candidates.Add(noted);
+            }
+            catch { }
+            if (t.IsReal)
+            {
+                candidates.Add(DefaultDir);
+                candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), AppName));
+                candidates.AddRange(FindRunningKadr());
+            }
+            foreach (string dir in candidates.Where(d => !string.IsNullOrEmpty(d)).Select(d => d.TrimEnd('\\')).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                // Une installation a son désinstalleur et sa liste de fichiers ; une copie de développement non.
+                if (File.Exists(Path.Combine(dir, ExeName)) && File.Exists(Path.Combine(dir, ManifestName)))
+                    return new ExistingInstall { Dir = dir, Version = FileVersion(dir), AllUsers = IsMachineWide(dir) };
+            }
             return null;
+        }
+
+        static string FileVersion(string dir)
+        {
+            try
+            {
+                var v = FileVersionInfo.GetVersionInfo(Path.Combine(dir, ExeName));
+                return $"{v.FileMajorPart}.{v.FileMinorPart}.{v.FileBuildPart}";
+            }
+            catch { return "?"; }
+        }
+
+        /// <summary>Dossiers des Kadr.exe qui tournent dans cette session (installés ou non).</summary>
+        public static List<string> FindRunningKadr()
+        {
+            var dirs = new List<string>();
+            int session = Process.GetCurrentProcess().SessionId;
+            foreach (var p in Process.GetProcessesByName("Kadr"))
+            {
+                using (p)
+                {
+                    try
+                    {
+                        if (p.SessionId != session) continue;
+                        string path = p.MainModule?.FileName;
+                        if (path != null) dirs.Add(Path.GetDirectoryName(path));
+                    }
+                    catch { }
+                }
+            }
+            return dirs.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>Compare deux versions « 0.2.0 » ; négatif si a est plus ancienne que b.</summary>
+        public static int CompareVersions(string a, string b)
+        {
+            System.Version va, vb;
+            if (!System.Version.TryParse(a ?? "", out va)) va = new System.Version(0, 0);
+            if (!System.Version.TryParse(b ?? "", out vb)) vb = new System.Version(0, 0);
+            return va.CompareTo(vb);
+        }
+
+        // =====================================================================
+        // Autres applis de capture
+        // =====================================================================
+
+        static readonly string[] CompetitorNames =
+        {
+            "ShareX", "Lightshot", "Greenshot", "Snagit", "PicPick", "Flameshot", "Gyazo", "Monosnap", "Screenpresso",
+            "Snipaste", "FastStone Capture", "ScreenRec", "Jing", "Droplr", "Zight", "CloudApp", "Screenshot Captor",
+            "Ashampoo Snap", "Apowersoft Screen Capture", "Nimbus Capture", "Xnapper"
+        };
+
+        /// <summary>Applis de capture installées (lues dans Paramètres > Applications, pour l'utilisateur et pour tous).</summary>
+        public static List<Competitor> FindCompetitors(Target t)
+        {
+            var found = new List<Competitor>();
+            var sources = new List<(RegistryKey Root, string Path, bool Machine)>
+            {
+                (t.UserRoot, UninstallParent, false),
+                (t.MachineRoot, UninstallParent, true),
+                (t.MachineRoot, @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", true)
+            };
+            foreach (var (root, path, machine) in sources)
+            {
+                try
+                {
+                    using (var parent = root.OpenSubKey(path))
+                    {
+                        if (parent == null) continue;
+                        foreach (string name in parent.GetSubKeyNames())
+                        {
+                            using (var k = parent.OpenSubKey(name))
+                            {
+                                string display = k?.GetValue("DisplayName") as string;
+                                string uninstall = k?.GetValue("UninstallString") as string;
+                                if (string.IsNullOrEmpty(display) || string.IsNullOrEmpty(uninstall)) continue;
+                                if ((k.GetValue("SystemComponent") as int? ?? 0) == 1) continue;
+                                if (display.Equals(AppName, StringComparison.OrdinalIgnoreCase)) continue;
+                                string match = CompetitorNames.FirstOrDefault(c => display.IndexOf(c, NoCase) >= 0);
+                                if (match == null) continue;
+                                if (found.Any(f => f.DisplayName.Equals(display, NoCase))) continue;
+                                found.Add(new Competitor
+                                {
+                                    Name = match,
+                                    DisplayName = display,
+                                    Version = k.GetValue("DisplayVersion") as string ?? "",
+                                    Publisher = k.GetValue("Publisher") as string ?? "",
+                                    UninstallString = uninstall,
+                                    DisplayIcon = k.GetValue("DisplayIcon") as string,
+                                    Root = root,
+                                    KeyPath = path + "\\" + name,
+                                    Machine = machine
+                                });
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+            return found.OrderBy(c => c.Name).ToList();
+        }
+
+        /// <summary>
+        /// Lance le programme de désinstallation de l'appli (le sien, avec sa propre fenêtre : l'utilisateur
+        /// garde la main), attend qu'il se termine puis vérifie que l'appli a bien disparu de la liste.
+        /// </summary>
+        public static bool UninstallCompetitor(Competitor c)
+        {
+            var (exe, args) = SplitCommand(c.UninstallString);
+            if (Path.GetFileName(exe).StartsWith("msiexec", NoCase))
+                args = System.Text.RegularExpressions.Regex.Replace(args, @"/I\s*(\{)", "/X$1", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            Log.Write($"Désinstallation de {c.DisplayName} : {exe} {args}");
+            try
+            {
+                using (var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true }))
+                    p?.WaitForExit(15 * 60 * 1000);
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                Log.Write($"{c.DisplayName} : droits administrateur refusés.");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"{c.DisplayName} : lancement impossible ({ex.Message}).");
+                return false;
+            }
+            // Certains désinstalleurs se relancent depuis %TEMP% et rendent la main tout de suite.
+            for (int i = 0; i < 80; i++)
+            {
+                if (!c.StillInstalled) { Log.Write($"{c.DisplayName} désinstallé."); return true; }
+                Thread.Sleep(250);
+            }
+            Log.Write($"{c.DisplayName} : toujours présent (désinstallation annulée ou encore en cours).");
+            return false;
+        }
+
+        /// <summary>Sépare « "C:\x\unins000.exe" /SILENT » ou « MsiExec.exe /I{…} » en programme et arguments.</summary>
+        public static (string Exe, string Args) SplitCommand(string cmd)
+        {
+            cmd = (cmd ?? "").Trim();
+            if (cmd.StartsWith("\""))
+            {
+                int end = cmd.IndexOf('"', 1);
+                if (end > 0) return (cmd.Substring(1, end - 1), cmd.Substring(end + 1).Trim());
+            }
+            int exe = cmd.IndexOf(".exe", NoCase);
+            if (exe > 0) return (cmd.Substring(0, exe + 4), cmd.Substring(exe + 4).Trim());
+            int space = cmd.IndexOf(' ');
+            return space > 0 ? (cmd.Substring(0, space), cmd.Substring(space + 1)) : (cmd, "");
         }
 
         /// <summary>Choix proposés par défaut : ceux de la dernière installation, sinon les recommandés.</summary>
         public static Choices ReadChoices(Target t, ExistingInstall existing)
         {
             var c = new Choices();
+            // Apparence actuelle de Kadr (réglages de l'utilisateur), pour la proposer telle quelle
+            try
+            {
+                string json = Path.Combine(t.RoamingData, "settings.json");
+                if (File.Exists(json))
+                {
+                    string text = File.ReadAllText(json);
+                    var theme = System.Text.RegularExpressions.Regex.Match(text, "\"ThemeMode\"\\s*:\\s*\"(\\w+)\"");
+                    var accent = System.Text.RegularExpressions.Regex.Match(text, "\"Accent\"\\s*:\\s*\"(#?\\w+)\"");
+                    if (theme.Success) c.ThemeMode = theme.Groups[1].Value;
+                    if (accent.Success) c.Accent = accent.Groups[1].Value;
+                }
+            }
+            catch { }
             using (var setup = t.UserRoot.OpenSubKey(SetupSubKey))
             {
                 if (setup == null || existing == null) return c;
@@ -406,6 +621,14 @@ namespace KadrSetup
                 setup.SetValue("MakeDefault", o.MakeDefault ? 1 : 0, RegistryValueKind.DWord);
                 setup.SetValue("InstallDir", o.Dir);
                 setup.SetValue("Version", Version);
+                if (o.WriteChoices)
+                {
+                    // Repris une fois par Kadr au démarrage (App.ApplySetupChoices), puis l'utilisateur garde la main.
+                    setup.SetValue("Theme", o.ThemeMode ?? "auto");
+                    setup.SetValue("Accent", o.Accent ?? "kadr");
+                    setup.SetValue("ForcePrintScreen", o.MakeDefault ? 1 : 0, RegistryValueKind.DWord);
+                    setup.SetValue("ChoicesStamp", Guid.NewGuid().ToString("N"));
+                }
             }
             return result;
         }

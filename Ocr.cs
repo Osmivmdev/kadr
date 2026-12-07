@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WinImaging = Windows.Graphics.Imaging;
@@ -9,11 +11,32 @@ using WinOcr = Windows.Media.Ocr;
 
 namespace Kadr
 {
+    /// <summary>Un mot lu par l'OCR, avec sa position dans l'image (pixels).</summary>
+    public sealed class OcrWord
+    {
+        public string Text;
+        public Rect Rect;
+    }
+
+    public sealed class OcrLine
+    {
+        public readonly List<OcrWord> Words = new List<OcrWord>();
+        public string Text => string.Join(" ", Words.Select(w => w.Text));
+    }
+
     /// <summary>Reconnaissance de texte 100 % locale, avec le moteur OCR intégré à Windows.</summary>
     public static class Ocr
     {
         /// <returns>Le texte lu, une chaîne vide s'il n'y en a pas, ou null si aucune langue OCR n'est installée.</returns>
         public static async Task<string> RecognizeAsync(BitmapSource image)
+        {
+            var lines = await RecognizeLinesAsync(image);
+            return lines == null ? null : string.Join(Environment.NewLine, lines.Select(l => l.Text));
+        }
+
+        /// <returns>Les lignes et leurs mots positionnés, ou null si aucune langue OCR n'est installée.</returns>
+        /// <param name="zoom">Agrandissement imposé (le masquage relit l'image agrandie pour ne rien manquer).</param>
+        public static async Task<List<OcrLine>> RecognizeLinesAsync(BitmapSource image, double zoom = 0)
         {
             var engine = WinOcr.OcrEngine.TryCreateFromUserProfileLanguages();
             if (engine == null) return null;
@@ -23,6 +46,8 @@ namespace Kadr
             double f = 1;
             if (src.PixelWidth > max || src.PixelHeight > max)
                 f = Math.Min(max / src.PixelWidth, max / src.PixelHeight);
+            else if (zoom > 0)
+                f = Math.Min(zoom, Math.Min(max / src.PixelWidth, max / src.PixelHeight));
             else if (src.PixelHeight < 400 && src.PixelWidth * 2 <= max && src.PixelHeight * 2 <= max)
                 f = 2; // les petits textes se lisent mieux agrandis
             if (f != 1)
@@ -33,14 +58,52 @@ namespace Kadr
             }
 
             var bgra = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
-            int w = bgra.PixelWidth, h = bgra.PixelHeight, stride = w * 4;
+            int sw = bgra.PixelWidth, sh = bgra.PixelHeight;
+            var srcPixels = new byte[sw * sh * 4];
+            bgra.CopyPixels(srcPixels, sw * 4, 0);
+
+            // Marge autour de l'image, de la couleur du fond : l'OCR de Windows ignore souvent
+            // une ligne de texte collée au bord de l'image.
+            int m = (int)Math.Min(32, Math.Max(0, (max - Math.Max(sw, sh)) / 2));
+            int w = sw + 2 * m, h = sh + 2 * m, stride = w * 4;
             var pixels = new byte[stride * h];
-            bgra.CopyPixels(pixels, stride, 0);
+            uint bg = BackgroundColor(srcPixels, sw, sh);
+            var fill = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(pixels.AsSpan());
+            fill.Fill(bg);
+            for (int y = 0; y < sh; y++)
+                Buffer.BlockCopy(srcPixels, y * sw * 4, pixels, ((y + m) * w + m) * 4, sw * 4);
 
             using var bitmap = new WinImaging.SoftwareBitmap(WinImaging.BitmapPixelFormat.Bgra8, w, h, WinImaging.BitmapAlphaMode.Premultiplied);
             bitmap.CopyFromBuffer(pixels.AsBuffer());
             var result = await engine.RecognizeAsync(bitmap);
-            return string.Join(Environment.NewLine, result.Lines.Select(l => l.Text));
+            var lines = new List<OcrLine>();
+            foreach (var l in result.Lines)
+            {
+                var line = new OcrLine();
+                foreach (var word in l.Words)
+                {
+                    var r = word.BoundingRect;
+                    line.Words.Add(new OcrWord { Text = word.Text, Rect = new Rect((r.X - m) / f, (r.Y - m) / f, r.Width / f, r.Height / f) });
+                }
+                lines.Add(line);
+            }
+            return lines;
+        }
+
+        /// <summary>Couleur la plus fréquente parmi les pixels du bord (le fond, le plus souvent).</summary>
+        static uint BackgroundColor(byte[] px, int w, int h)
+        {
+            var counts = new Dictionary<uint, int>();
+            void Count(int x, int y)
+            {
+                int i = (y * w + x) * 4;
+                uint c = 0xFF000000u | (uint)px[i + 2] << 16 | (uint)px[i + 1] << 8 | px[i];
+                counts[c] = counts.TryGetValue(c, out int n) ? n + 1 : 1;
+            }
+            int stepX = Math.Max(1, w / 64), stepY = Math.Max(1, h / 64);
+            for (int x = 0; x < w; x += stepX) { Count(x, 0); Count(x, h - 1); }
+            for (int y = 0; y < h; y += stepY) { Count(0, y); Count(w - 1, y); }
+            return counts.OrderByDescending(kv => kv.Value).First().Key;
         }
     }
 }

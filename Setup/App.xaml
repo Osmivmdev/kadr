@@ -4,50 +4,82 @@
              ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
 
-    <!-- Couleurs de Kadr -->
-    <SolidColorBrush x:Key="Accent" Color="#3D7BFF"/>
-    <SolidColorBrush x:Key="AccentSoft" Color="#1A2A4D"/>
-    <SolidColorBrush x:Key="Panel" Color="#15181E"/>
-    <SolidColorBrush x:Key="Line" Color="#2E3440"/>
-    <SolidColorBrush x:Key="Text" Color="#E6E9EF"/>
-    <SolidColorBrush x:Key="Muted" Color="#AEB5C2"/>
-    <SolidColorBrush x:Key="Faint" Color="#8B93A3"/>
-    <SolidColorBrush x:Key="Danger" Color="#E5484D"/>
+    <!-- Couleurs (thème sombre par défaut ; SetupTheme.Apply les remplace : clair/sombre comme Windows, accent choisi) -->
+    <SolidColorBrush x:Key="KadrAccent" Color="#3D7BFF"/>
+    <SolidColorBrush x:Key="KadrAccentHover" Color="#5A8FFF"/>
+    <SolidColorBrush x:Key="KadrAccentSoft" Color="#383D7BFF"/>
+    <SolidColorBrush x:Key="KadrAccentText" Color="#7AA4FF"/>
+    <SolidColorBrush x:Key="KadrOnAccent" Color="White"/>
+    <SolidColorBrush x:Key="KadrWindowSolid" Color="#242427"/>
+    <SolidColorBrush x:Key="KadrWindowFill" Color="#96202023"/>
+    <SolidColorBrush x:Key="KadrSidebar" Color="#46323237"/>
+    <SolidColorBrush x:Key="KadrCard" Color="#2A2A2D"/>
+    <SolidColorBrush x:Key="KadrCardBorder" Color="#18FFFFFF"/>
+    <SolidColorBrush x:Key="KadrGroup" Color="#323236"/>
+    <SolidColorBrush x:Key="KadrText" Color="#F2F2F7"/>
+    <SolidColorBrush x:Key="KadrMuted" Color="#A0EBEBF5"/>
+    <SolidColorBrush x:Key="KadrFaint" Color="#60EBEBF5"/>
+    <SolidColorBrush x:Key="KadrSeparator" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="KadrHover" Color="#16FFFFFF"/>
+    <SolidColorBrush x:Key="KadrPressed" Color="#26FFFFFF"/>
+    <SolidColorBrush x:Key="KadrControl" Color="#48484C"/>
+    <SolidColorBrush x:Key="KadrControlHover" Color="#525257"/>
+    <SolidColorBrush x:Key="KadrControlBorder" Color="#16FFFFFF"/>
+    <SolidColorBrush x:Key="KadrField" Color="#1E1E20"/>
+    <SolidColorBrush x:Key="KadrSwitchOff" Color="#32FFFFFF"/>
+    <SolidColorBrush x:Key="KadrDanger" Color="#FF6B6B"/>
+    <SolidColorBrush x:Key="KadrSuccess" Color="#32D74B"/>
+    <SolidColorBrush x:Key="KadrSuccessSoft" Color="#2832D74B"/>
+    <SolidColorBrush x:Key="KadrWarning" Color="#FFD60A"/>
+    <SolidColorBrush x:Key="KadrWarningSoft" Color="#28FFD60A"/>
+    <LinearGradientBrush x:Key="KadrLogo" StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#6395FF" Offset="0"/>
+      <GradientStop Color="#366CE0" Offset="1"/>
+    </LinearGradientBrush>
+    <FontFamily x:Key="KadrFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="KadrDisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
 
     <!-- Textes -->
     <Style x:Key="H1" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="25"/>
+      <Setter Property="FontSize" Value="22"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontFamily" Value="{DynamicResource KadrDisplayFont}"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="Lead" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrMuted}"/>
       <Setter Property="Margin" Value="0,6,0,0"/>
+      <Setter Property="LineHeight" Value="20"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="ItemTitle" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="ItemDesc" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="12.5"/>
-      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-      <Setter Property="Margin" Value="0,3,0,0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrMuted}"/>
+      <Setter Property="Margin" Value="0,2,0,0"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="FieldLabel" TargetType="TextBlock">
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrMuted}"/>
     </Style>
     <Style x:Key="FieldValue" TargetType="TextBlock">
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
       <Setter Property="Margin" Value="0,3,0,0"/>
+    </Style>
+    <Style x:Key="Caption" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrMuted}"/>
+      <Setter Property="Margin" Value="10,16,0,6"/>
     </Style>
 
     <!-- Icônes au trait, dessinées dans un carré de 20 -->
@@ -62,198 +94,206 @@
       <Setter Property="Stroke" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}"/>
     </Style>
     <Style x:Key="FeatureIcon" TargetType="Border">
-      <Setter Property="Width" Value="38"/>
-      <Setter Property="Height" Value="38"/>
-      <Setter Property="CornerRadius" Value="10"/>
-      <Setter Property="Background" Value="#18223A"/>
-      <Setter Property="BorderBrush" Value="#23345A"/>
-      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="Background" Value="{DynamicResource KadrAccentSoft}"/>
       <Setter Property="Margin" Value="0,0,14,0"/>
       <Setter Property="VerticalAlignment" Value="Top"/>
       <Setter Property="DockPanel.Dock" Value="Left"/>
-      <Setter Property="TextElement.Foreground" Value="#6F9BFF"/>
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource KadrAccentText}"/>
+    </Style>
+
+    <!-- Groupe arrondi (comme les Réglages de macOS) -->
+    <Style x:Key="Group" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource KadrGroup}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource KadrCardBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+    </Style>
+    <Style x:Key="RowSep" TargetType="Border">
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Margin" Value="14,0,0,0"/>
+      <Setter Property="Background" Value="{DynamicResource KadrSeparator}"/>
     </Style>
 
     <!-- Bandeaux -->
     <Style x:Key="InfoBanner" TargetType="Border">
-      <Setter Property="Background" Value="#141C2E"/>
-      <Setter Property="BorderBrush" Value="#23345A"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Background" Value="{DynamicResource KadrAccentSoft}"/>
+      <Setter Property="CornerRadius" Value="9"/>
       <Setter Property="Padding" Value="12,10"/>
-      <Setter Property="TextElement.Foreground" Value="#C9D7FF"/>
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource KadrText}"/>
     </Style>
     <Style x:Key="WarnBanner" TargetType="Border" BasedOn="{StaticResource InfoBanner}">
-      <Setter Property="Background" Value="#241F12"/>
-      <Setter Property="BorderBrush" Value="#4A3B14"/>
-      <Setter Property="TextElement.Foreground" Value="#FFD98A"/>
+      <Setter Property="Background" Value="{DynamicResource KadrWarningSoft}"/>
     </Style>
 
     <!-- Touches de clavier -->
     <Style x:Key="Keycap" TargetType="Border">
-      <Setter Property="Background" Value="#20252F"/>
-      <Setter Property="BorderBrush" Value="#3A4150"/>
-      <Setter Property="BorderThickness" Value="1,1,1,2.5"/>
+      <Setter Property="Background" Value="{DynamicResource KadrControl}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource KadrControlBorder}"/>
+      <Setter Property="BorderThickness" Value="1,1,1,2"/>
       <Setter Property="CornerRadius" Value="6"/>
-      <Setter Property="Padding" Value="9,4"/>
+      <Setter Property="Padding" Value="9,3"/>
       <Setter Property="Margin" Value="0,0,8,8"/>
       <Setter Property="TextElement.FontSize" Value="12.5"/>
       <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
-      <Setter Property="TextElement.Foreground" Value="White"/>
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource KadrText}"/>
     </Style>
     <Style x:Key="KeyHint" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrMuted}"/>
       <Setter Property="VerticalAlignment" Value="Top"/>
-      <Setter Property="Margin" Value="0,5,14,8"/>
+      <Setter Property="Margin" Value="0,4,14,8"/>
     </Style>
 
-    <!-- Boutons -->
-    <Style x:Key="Secondary" TargetType="Button">
-      <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="20,0"/>
-      <Setter Property="Height" Value="38"/>
-      <Setter Property="MinWidth" Value="104"/>
-      <Setter Property="FontSize" Value="13.5"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" SnapsToDevicePixels="True">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Bd" Property="BorderBrush" Value="#8FB2FF"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.4"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-      <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="#1E222B"/>
-        </Trigger>
-        <Trigger Property="IsPressed" Value="True">
-          <Setter Property="Background" Value="#262B36"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-
-    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Secondary}">
-      <Setter Property="Background" Value="#3D7BFF"/>
-      <Setter Property="BorderBrush" Value="#3D7BFF"/>
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="#5A8FFF"/>
-          <Setter Property="BorderBrush" Value="#5A8FFF"/>
-        </Trigger>
-        <Trigger Property="IsPressed" Value="True">
-          <Setter Property="Background" Value="#2F66E0"/>
-          <Setter Property="BorderBrush" Value="#2F66E0"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-
-    <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource Secondary}">
-      <Setter Property="Background" Value="#E5484D"/>
-      <Setter Property="BorderBrush" Value="#E5484D"/>
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="#EC6A6E"/>
-          <Setter Property="BorderBrush" Value="#EC6A6E"/>
-        </Trigger>
-        <Trigger Property="IsPressed" Value="True">
-          <Setter Property="Background" Value="#CC3A3F"/>
-          <Setter Property="BorderBrush" Value="#CC3A3F"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-
-    <!-- Boutons de la barre de titre -->
-    <Style x:Key="CaptionButton" TargetType="Button">
-      <Setter Property="Width" Value="46"/>
-      <Setter Property="Height" Value="34"/>
-      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-      <Setter Property="Background" Value="Transparent"/>
+    <!-- Feux tricolores -->
+    <Style x:Key="TrafficLight" TargetType="Button">
+      <Setter Property="Width" Value="12"/>
+      <Setter Property="Height" Value="12"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
       <Setter Property="Focusable" Value="False"/>
       <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border Background="{TemplateBinding Background}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
+            <Grid>
+              <Ellipse x:Name="Dot" Fill="{TemplateBinding Background}" Stroke="#26000000" StrokeThickness="0.5"/>
+              <Path x:Name="Glyph" Data="{TemplateBinding Tag}" Stroke="#99000000" StrokeThickness="1.15"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0" Width="12" Height="12" Stretch="None"/>
+            </Grid>
             <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=StackPanel}}" Value="True">
+                <Setter TargetName="Glyph" Property="Opacity" Value="1"/>
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource KadrSwitchOff}"/>
+              </DataTrigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.35"/>
+                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource KadrSwitchOff}"/>
+                <Setter TargetName="Glyph" Property="Opacity" Value="0"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
-      <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="#232833"/>
-          <Setter Property="Foreground" Value="White"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="CloseCaptionButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
-      <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="#E5484D"/>
-          <Setter Property="Foreground" Value="White"/>
-        </Trigger>
-      </Style.Triggers>
     </Style>
 
-    <!-- Case à cocher en forme de carte -->
-    <Style x:Key="OptionCard" TargetType="CheckBox">
-      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    <!-- Boutons -->
+    <Style x:Key="MacButton" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
+      <Setter Property="Background" Value="{DynamicResource KadrControl}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource KadrControlBorder}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="MinWidth" Value="92"/>
+      <Setter Property="Padding" Value="16,0"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Margin" Value="0,0,0,10"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="Ring" CornerRadius="9" Margin="-3" BorderThickness="3" BorderBrush="{DynamicResource KadrAccentSoft}" Visibility="Collapsed"/>
+              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7">
+                <Border.Effect>
+                  <DropShadowEffect BlurRadius="3" ShadowDepth="0.6" Direction="270" Opacity="0.16" Color="Black"/>
+                </Border.Effect>
+              </Border>
+              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KadrControlHover}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KadrPressed}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.42"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="MacPrimaryButton" TargetType="Button" BasedOn="{StaticResource MacButton}">
+      <Setter Property="Foreground" Value="{DynamicResource KadrOnAccent}"/>
+      <Setter Property="Background" Value="{DynamicResource KadrAccent}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{DynamicResource KadrAccentHover}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="MacDangerButton" TargetType="Button" BasedOn="{StaticResource MacButton}">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Background" Value="{DynamicResource KadrDanger}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <!-- Interrupteur -->
+    <Style x:Key="MacSwitch" TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
-            <Border x:Name="Card" Background="#191D24" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="14,12">
-              <DockPanel>
-                <Border x:Name="Box" DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="6" BorderThickness="1.5"
-                        BorderBrush="#4A5263" Background="Transparent" VerticalAlignment="Top" Margin="0,0,14,0">
-                  <Path x:Name="Tick" Data="M4,8.8 L7.2,12 L13.2,5.6" Stroke="White" StrokeThickness="2"
-                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
-                </Border>
-                <ContentPresenter/>
-              </DockPanel>
+            <Grid Width="38" Height="22" Background="Transparent">
+              <Border x:Name="Track" CornerRadius="11" Background="{DynamicResource KadrSwitchOff}"/>
+              <Ellipse x:Name="Knob" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="2,0,0,0">
+                <Ellipse.Effect>
+                  <DropShadowEffect BlurRadius="3" ShadowDepth="0.8" Direction="270" Opacity="0.3" Color="Black"/>
+                </Ellipse.Effect>
+              </Ellipse>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource KadrAccent}"/>
+                <Setter TargetName="Knob" Property="Margin" Value="18,0,0,0"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Segment (choix exclusif) -->
+    <Style x:Key="MacSegment" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="MinWidth" Value="62"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Bd" CornerRadius="6" Margin="2" Background="Transparent" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Card" Property="BorderBrush" Value="#4A5263"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KadrHover}"/>
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Box" Property="Background" Value="#3D7BFF"/>
-                <Setter TargetName="Box" Property="BorderBrush" Value="#3D7BFF"/>
-                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
-                <Setter TargetName="Card" Property="Background" Value="#161F31"/>
-                <Setter TargetName="Card" Property="BorderBrush" Value="#2D4D8F"/>
-              </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Card" Property="BorderBrush" Value="#8FB2FF"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.6"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource KadrControl}"/>
+                <Setter TargetName="Bd" Property="Effect">
+                  <Setter.Value>
+                    <DropShadowEffect BlurRadius="4" ShadowDepth="0.8" Direction="270" Opacity="0.22" Color="Black"/>
+                  </Setter.Value>
+                </Setter>
+                <Setter Property="FontWeight" Value="SemiBold"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -263,28 +303,26 @@
 
     <!-- Case à cocher simple -->
     <Style x:Key="PlainCheck" TargetType="CheckBox">
-      <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
             <StackPanel Orientation="Horizontal" Background="Transparent">
-              <Border x:Name="Box" Width="20" Height="20" CornerRadius="6" BorderThickness="1.5" BorderBrush="#4A5263" Background="Transparent">
-                <Path x:Name="Tick" Data="M4,8.8 L7.2,12 L13.2,5.6" Stroke="White" StrokeThickness="2"
+              <Border x:Name="Box" Width="16" Height="16" CornerRadius="4.5" BorderThickness="1" VerticalAlignment="Center"
+                      Background="{DynamicResource KadrField}" BorderBrush="{DynamicResource KadrControlBorder}">
+                <Path x:Name="Tick" Data="M3.6,8.2 L6.6,11 L12.3,4.9" Stroke="{DynamicResource KadrOnAccent}" StrokeThickness="1.9"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
               </Border>
-              <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
+              <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Box" Property="Background" Value="#3D7BFF"/>
-                <Setter TargetName="Box" Property="BorderBrush" Value="#3D7BFF"/>
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource KadrAccent}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource KadrAccent}"/>
                 <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
-              </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="#8FB2FF"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -294,30 +332,33 @@
 
     <!-- Champ de chemin -->
     <Style x:Key="PathBox" TargetType="TextBox">
-      <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="Background" Value="#0F1115"/>
-      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
-      <Setter Property="CaretBrush" Value="White"/>
-      <Setter Property="SelectionBrush" Value="#3D7BFF"/>
-      <Setter Property="FontSize" Value="13.5"/>
-      <Setter Property="Height" Value="38"/>
+      <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
+      <Setter Property="Background" Value="{DynamicResource KadrField}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource KadrControlBorder}"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource KadrText}"/>
+      <Setter Property="SelectionBrush" Value="{DynamicResource KadrAccent}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Height" Value="32"/>
       <Setter Property="Padding" Value="8,0"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
-            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
-              <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Focusable="False"
-                            HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
-            </Border>
+            <Grid>
+              <Border x:Name="Ring" CornerRadius="9" Margin="-3" BorderThickness="3" BorderBrush="{DynamicResource KadrAccentSoft}" Visibility="Collapsed"/>
+              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7">
+                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Focusable="False"
+                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+              </Border>
+            </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Bd" Property="BorderBrush" Value="#3D7BFF"/>
+                <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource KadrAccent}"/>
               </Trigger>
               <Trigger Property="IsReadOnly" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-                <Setter TargetName="Bd" Property="Background" Value="#13161B"/>
+                <Setter Property="Foreground" Value="{DynamicResource KadrMuted}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -325,9 +366,9 @@
       </Setter>
     </Style>
 
-    <!-- Barre de progression -->
+    <!-- Barre de progression fine -->
     <Style x:Key="KadrProgress" TargetType="ProgressBar">
-      <Setter Property="Height" Value="8"/>
+      <Setter Property="Height" Value="6"/>
       <Setter Property="Minimum" Value="0"/>
       <Setter Property="Maximum" Value="100"/>
       <Setter Property="Template">
@@ -345,9 +386,9 @@
                   </VisualState>
                 </VisualStateGroup>
               </VisualStateManager.VisualStateGroups>
-              <Border x:Name="PART_Track" Background="#232833" CornerRadius="4"/>
-              <Border x:Name="PART_Indicator" Background="#3D7BFF" CornerRadius="4" HorizontalAlignment="Left"/>
-              <Border x:Name="Slide" Width="150" Background="#3D7BFF" CornerRadius="4" HorizontalAlignment="Left" Visibility="Collapsed">
+              <Border x:Name="PART_Track" Background="{DynamicResource KadrSwitchOff}" CornerRadius="3"/>
+              <Border x:Name="PART_Indicator" Background="{DynamicResource KadrAccent}" CornerRadius="3" HorizontalAlignment="Left"/>
+              <Border x:Name="Slide" Width="150" Background="{DynamicResource KadrAccent}" CornerRadius="3" HorizontalAlignment="Left" Visibility="Collapsed">
                 <Border.RenderTransform>
                   <TranslateTransform/>
                 </Border.RenderTransform>

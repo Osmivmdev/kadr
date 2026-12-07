@@ -1,81 +1,90 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using Microsoft.Win32;
 using SD = System.Drawing;
 using WF = System.Windows.Forms;
 
 namespace Kadr
 {
-    /// <summary>Icône dans la zone de notification, avec le menu de l'application.</summary>
+    /// <summary>Icône dans la zone de notification : clic gauche pour capturer, clic droit pour le menu.</summary>
     public sealed class TrayIcon : IDisposable
     {
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         readonly WF.NotifyIcon _icon;
-        readonly WF.ToolStripMenuItem _startup;
+        readonly App _app;
+        TrayMenu _menu;
+        SD.Icon _current;
 
-        public static SD.Icon AppIcon { get; } = CreateIcon();
+        public static SD.Icon AppIcon { get; private set; } = CreateIcon(Theme.KadrBlue);
 
         public TrayIcon(App app)
         {
-            var menu = new WF.ContextMenuStrip();
-            menu.Items.Add("Capturer une zone\tImpr. écran", null, (s, e) => app.StartCapture(CaptureMode.Region, 250));
-            menu.Items.Add("Recapturer la dernière zone\tCtrl+Impr. écran", null, (s, e) => app.StartCapture(CaptureMode.LastRegion, 250));
-            menu.Items.Add("Capturer l'écran entier\tMaj+Impr. écran", null, (s, e) => app.StartCapture(CaptureMode.FullScreen, 250));
-            menu.Items.Add("Capturer dans 3 secondes", null, (s, e) => app.StartCapture(CaptureMode.Region, 3000));
-            menu.Items.Add(new WF.ToolStripSeparator());
-            menu.Items.Add("Historique", null, (s, e) => app.ShowHistory());
-            menu.Items.Add("Ouvrir le dossier des captures", null, (s, e) => OpenFolder());
-            menu.Items.Add(new WF.ToolStripSeparator());
-            _startup = new WF.ToolStripMenuItem("Lancer Kadr au démarrage de Windows") { Checked = IsStartupEnabled() };
-            _startup.Click += (s, e) => ToggleStartup();
-            menu.Items.Add(_startup);
-            menu.Items.Add("Quitter Kadr", null, (s, e) => app.Quit());
-
-            _icon = new WF.NotifyIcon
-            {
-                Icon = AppIcon,
-                Text = "Kadr · Impr. écran pour capturer",
-                ContextMenuStrip = menu,
-                Visible = true
-            };
-            _icon.MouseClick += (s, e) =>
+            _app = app;
+            _icon = new WF.NotifyIcon { Icon = AppIcon, Text = "Kadr · Impr. écran pour capturer", Visible = true };
+            _icon.MouseUp += (s, e) =>
             {
                 if (e.Button == WF.MouseButtons.Left) app.StartCapture(CaptureMode.Region, 150);
+                else if (e.Button == WF.MouseButtons.Right) ShowMenu();
             };
+            Theme.Changed += RefreshIcon;
+            RefreshIcon();
         }
 
-        public void SetHint(string hint) => _icon.Text = "Kadr · " + hint;
+        void RefreshIcon()
+        {
+            var old = _current;
+            _current = CreateIcon(Theme.AccentColor);
+            AppIcon = _current;
+            _icon.Icon = _current;
+            old?.Dispose();
+        }
 
-        static void OpenFolder()
+        public void SetHint(string hint) => _icon.Text = ("Kadr · " + hint).Length > 63 ? ("Kadr · " + hint).Substring(0, 63) : "Kadr · " + hint;
+
+        public void ShowMenu()
+        {
+            _menu?.Close();
+            _menu = new TrayMenu(_app);
+            _menu.Closed += (s, e) => _menu = null;
+            _menu.ShowAtCursor();
+        }
+
+        public static void OpenFolder()
         {
             Directory.CreateDirectory(Paths.HistoryDir);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Paths.HistoryDir}\"") { UseShellExecute = true });
         }
 
-        static bool IsStartupEnabled()
+        public static bool IsStartupEnabled()
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
             return key?.GetValue("Kadr") != null;
         }
 
-        void ToggleStartup()
+        public static void SetStartup(bool on)
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
-            if (IsStartupEnabled()) key.DeleteValue("Kadr", false);
-            else key.SetValue("Kadr", $"\"{Environment.ProcessPath}\"");
-            _startup.Checked = IsStartupEnabled();
+            if (on) key.SetValue("Kadr", $"\"{Environment.ProcessPath}\"");
+            else key.DeleteValue("Kadr", false);
         }
 
-        /// <summary>Un viseur bleu : quatre coins de cadre.</summary>
-        static SD.Icon CreateIcon()
+        /// <summary>Le viseur de Kadr aux couleurs de l'accent.</summary>
+        static SD.Icon CreateIcon(Color accent)
         {
             using var bmp = new SD.Bitmap(32, 32);
             using (var g = SD.Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SD.Drawing2D.SmoothingMode.AntiAlias;
                 g.Clear(SD.Color.Transparent);
-                using var pen = new SD.Pen(SD.Color.FromArgb(0x3D, 0x7B, 0xFF), 4.5f)
+                using var pen = new SD.Pen(SD.Color.FromArgb(accent.R, accent.G, accent.B), 4.5f)
                 {
                     StartCap = SD.Drawing2D.LineCap.Round,
                     EndCap = SD.Drawing2D.LineCap.Round,
@@ -93,8 +102,155 @@ namespace Kadr
 
         public void Dispose()
         {
+            Theme.Changed -= RefreshIcon;
+            _menu?.Close();
             _icon.Visible = false;
             _icon.Dispose();
+        }
+    }
+
+    /// <summary>Menu de la zone de notification, façon menu macOS : arrondi, translucide, raccourcis alignés à droite.</summary>
+    public sealed class TrayMenu : Window
+    {
+        readonly App _app;
+        internal readonly Border Card;
+
+        public TrayMenu(App app)
+        {
+            _app = app;
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            Topmost = true;
+            ShowInTaskbar = false;
+            ResizeMode = ResizeMode.NoResize;
+            SizeToContent = SizeToContent.WidthAndHeight;
+            Title = "Kadr";
+            SetResourceReference(FontFamilyProperty, "KadrFont");
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+
+            var s = app.Settings ?? new AppSettings();
+            string Key(string id) => Hotkey.Parse(s.HotkeyFor(id)).Display;
+            var items = new StackPanel { Margin = new Thickness(0, 5, 0, 5) };
+
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 6, 14, 8) };
+            header.Children.Add(Toast.AppMark(22));
+            var name = Ui.Text("Kadr", 13, FontWeights.SemiBold);
+            name.Margin = new Thickness(9, 0, 0, 0);
+            name.VerticalAlignment = VerticalAlignment.Center;
+            header.Children.Add(name);
+            var version = Ui.Text(App.Version, 12, null, "KadrMuted");
+            version.Margin = new Thickness(6, 0, 0, 0);
+            version.VerticalAlignment = VerticalAlignment.Center;
+            header.Children.Add(version);
+            items.Children.Add(header);
+            items.Children.Add(Sep());
+
+            if (Recorder.Current != null)
+            {
+                items.Children.Add(Item(Icons.Record, "Arrêter l'enregistrement", "", () => Recorder.Current?.Stop(), danger: true));
+                items.Children.Add(Sep());
+            }
+            items.Children.Add(Item(Icons.Viewfinder, "Capturer une zone", Key(HotkeyIds.Region), () => app.StartCapture(CaptureMode.Region, 200)));
+            items.Children.Add(Item(Icons.Window, "Recapturer la dernière zone", Key(HotkeyIds.LastRegion), () => app.StartCapture(CaptureMode.LastRegion, 200)));
+            items.Children.Add(Item(Icons.Screen, "Capturer l'écran entier", Key(HotkeyIds.FullScreen), () => app.StartCapture(CaptureMode.FullScreen, 200)));
+            items.Children.Add(Item(Icons.Scroll, "Capture avec défilement", Key(HotkeyIds.Scroll), () => app.StartCapture(CaptureMode.Scroll, 200)));
+            items.Children.Add(Item(Icons.Video, "Enregistrer une vidéo", Key(HotkeyIds.Video), () => app.StartCapture(CaptureMode.Video, 200)));
+            items.Children.Add(Item(Icons.Film, "Enregistrer un GIF", Key(HotkeyIds.Gif), () => app.StartCapture(CaptureMode.Gif, 200)));
+            items.Children.Add(Item(Icons.Timer, "Capturer dans 3 secondes", "", () => app.StartCapture(CaptureMode.Region, 3000)));
+            items.Children.Add(Sep());
+            items.Children.Add(Item(Icons.Clock, "Historique…", "", app.ShowHistory));
+            items.Children.Add(Item(Icons.Folder, "Ouvrir le dossier des captures", "", TrayIcon.OpenFolder));
+            items.Children.Add(Sep());
+            items.Children.Add(Item(Icons.Gear, "Réglages…", "", () => app.ShowSettings()));
+            items.Children.Add(Item(Icons.Power, "Quitter Kadr", "", app.Quit));
+
+            Card = new Border
+            {
+                CornerRadius = new CornerRadius(11),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(16, 10, 16, 24),
+                MinWidth = 320,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Child = items,
+                Effect = Ui.Shadow(26, 8, Theme.IsDark ? 0.5 : 0.25)
+            };
+            Card.SetResourceReference(Border.BackgroundProperty, "KadrMenu");
+            Card.SetResourceReference(Border.BorderBrushProperty, "KadrPanelBorder");
+            Content = Card;
+
+            Deactivated += (s2, e) => Close();
+            PreviewKeyDown += (s2, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
+        }
+
+        static UIElement Sep()
+        {
+            var b = new Border { Height = 1, Margin = new Thickness(14, 5, 14, 5) };
+            b.SetResourceReference(Border.BackgroundProperty, "KadrSeparator");
+            return b;
+        }
+
+        UIElement Item(string icon, string label, string shortcut, Action action, bool danger = false)
+        {
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var ic = Icons.Make(icon, 16, 1.5);
+            ic.Margin = new Thickness(0, 0, 10, 0);
+            g.Children.Add(ic);
+            var t = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(t, 1);
+            g.Children.Add(t);
+            if (!string.IsNullOrEmpty(shortcut))
+            {
+                var k = new TextBlock { Text = shortcut, FontSize = 12.5, Opacity = 0.55, Margin = new Thickness(28, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(k, 2);
+                g.Children.Add(k);
+            }
+            var b = new Button { Content = g, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            b.Template = MenuItemTemplate();
+            b.SetResourceReference(ForegroundProperty, danger ? "KadrDanger" : "KadrText");
+            b.Click += (s, e) =>
+            {
+                Close();
+                Dispatcher.BeginInvoke(action, System.Windows.Threading.DispatcherPriority.Background);
+            };
+            return b;
+        }
+
+        static ControlTemplate _itemTemplate;
+
+        static ControlTemplate MenuItemTemplate() => _itemTemplate ??= (ControlTemplate)System.Windows.Markup.XamlReader.Parse(@"
+<ControlTemplate TargetType='Button' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+  <Border x:Name='Bd' CornerRadius='6' Margin='5,0' Padding='9,4.5,10,4.5' Background='Transparent'>
+    <ContentPresenter HorizontalAlignment='Stretch'/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property='IsMouseOver' Value='True'>
+      <Setter TargetName='Bd' Property='Background' Value='{DynamicResource KadrAccent}'/>
+      <Setter Property='Foreground' Value='{DynamicResource KadrOnAccent}'/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>");
+
+        public void ShowAtCursor()
+        {
+            Left = -10000;
+            Top = -10000;
+            Loaded += (s, e) =>
+            {
+                Native.GetCursorPos(out var p);
+                double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                var area = SystemParameters.WorkArea;
+                double x = p.X / k - ActualWidth + 16, y = p.Y / k - ActualHeight + 24;
+                Left = Math.Clamp(x, area.Left, Math.Max(area.Left, area.Right - ActualWidth));
+                Top = Math.Clamp(y, area.Top, Math.Max(area.Top, area.Bottom - ActualHeight));
+            };
+            Show();
+            Activate();
+            Native.SetForegroundWindow(new WindowInteropHelper(this).Handle);
         }
     }
 }

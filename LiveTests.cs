@@ -1,0 +1,138 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Kadr
+{
+    /// <summary>
+    /// Essai réel de la capture avec défilement (Kadr.exe --scroll-test dossier) : une fenêtre de test
+    /// avec en-tête et pied fixes s'ouvre quelques secondes, Kadr la fait défiler et l'assemble.
+    /// La souris est déplacée au centre de la fenêtre pendant l'essai, puis remise à sa place.
+    /// </summary>
+    static class LiveTests
+    {
+        /// <summary>
+        /// Kadr.exe --window-test dossier : ouvre quelques secondes les Réglages et une notification sur le vrai écran
+        /// (matière Mica, feux tricolores, ombres), les photographie puis se ferme. Ne prend pas le verrou d'instance unique.
+        /// </summary>
+        public static async void RunWindows(string dir)
+        {
+            var report = new StringBuilder();
+            int code = 0;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var s = new AppSettings();
+                (Application.Current as App)?.TestSetSettings(s);
+                foreach (var mode in new[] { "dark", "light" })
+                {
+                    s.ThemeMode = mode;
+                    Theme.Apply(s);
+                    var w = new SettingsWindow(Application.Current as App, "apparence") { WindowStartupLocation = WindowStartupLocation.Manual, Left = 120, Top = 90 };
+                    w.Show();
+                    await Task.Delay(1400);
+                    var hwnd = new WindowInteropHelper(w).Handle;
+                    Native.DwmGetWindowAttribute(hwnd, Native.DWMWA_EXTENDED_FRAME_BOUNDS, out Native.RECT rc, 16);
+                    var zone = new Int32Rect(rc.Left - 20, rc.Top - 20, rc.Right - rc.Left + 40, rc.Bottom - rc.Top + 40);
+                    using (var g = new RegionGrabber(zone)) SavePng(g.Grab(), zone.Width, zone.Height, Path.Combine(dir, $"reglages-ecran-{mode}.png"));
+                    report.AppendLine($"Réglages ({mode}) : {zone.Width}×{zone.Height}, Mica {(Theme.BackdropSupported ? "disponible" : "absent")}");
+                    w.Close();
+                }
+                Toast.Show("Image copiée", "1100 × 640 px · 2 infos masquées avant la copie", 4000, "Afficher", () => { });
+                await Task.Delay(900);
+                var area = SystemParameters.WorkArea;
+                double k = VisualTreeHelper.GetDpi(Application.Current.MainWindow ?? new Window()).DpiScaleX;
+                var tz = new Int32Rect((int)((area.Right - 520) * k), (int)(area.Top * k), (int)(520 * k), (int)(150 * k));
+                using (var g = new RegionGrabber(tz)) SavePng(g.Grab(), tz.Width, tz.Height, Path.Combine(dir, "notification-ecran.png"));
+                Toast.HideNow();
+                report.AppendLine("Notification photographiée");
+            }
+            catch (Exception ex) { report.AppendLine("ERREUR : " + ex); code = 1; }
+            File.WriteAllText(Path.Combine(dir, "rapport-fenetres.txt"), report.ToString(), new UTF8Encoding(true));
+            Application.Current.Shutdown(code);
+        }
+
+        static void SavePng(byte[] bgra, int w, int h, string path)
+        {
+            var img = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, bgra, w * 4);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(img));
+            using var fs = File.Create(path);
+            enc.Save(fs);
+        }
+
+        public static async void RunScroll(string dir)
+        {
+            var report = new StringBuilder();
+            int code = 1;
+            Window w = null;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                Theme.Apply(new AppSettings());
+                const int rows = 70, rowH = 30, headerH = 46, footerH = 34;
+                var content = new StackPanel();
+                for (int i = 0; i < rows; i++)
+                {
+                    var row = new DockPanel { Height = rowH, Background = i % 2 == 0 ? Brushes.White : new SolidColorBrush(Color.FromRgb(0xF3, 0xF5, 0xF9)) };
+                    var dot = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Margin = new Thickness(12, 0, 10, 0), Background = new SolidColorBrush(Color.FromRgb((byte)(40 + i * 3), (byte)(200 - i * 2), (byte)(120 + i))) };
+                    DockPanel.SetDock(dot, Dock.Left);
+                    row.Children.Add(dot);
+                    row.Children.Add(new TextBlock { Text = $"Ligne {i + 1} · message de test numéro {i * 7 % 13} — {new string('•', 1 + i % 9)}", VerticalAlignment = VerticalAlignment.Center, FontSize = 14, Foreground = Brushes.Black });
+                    content.Children.Add(row);
+                }
+                var sv = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Visible, Background = Brushes.White };
+                var header = new Border { Height = headerH, Background = new SolidColorBrush(Color.FromRgb(0x24, 0x29, 0x33)), Child = new TextBlock { Text = "En-tête fixe — Kadr test", Foreground = Brushes.White, FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) } };
+                var footer = new Border { Height = footerH, Background = new SolidColorBrush(Color.FromRgb(0x3D, 0x7B, 0xFF)), Child = new TextBlock { Text = "Pied fixe", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) } };
+                var dock = new DockPanel();
+                DockPanel.SetDock(header, Dock.Top);
+                DockPanel.SetDock(footer, Dock.Bottom);
+                dock.Children.Add(header);
+                dock.Children.Add(footer);
+                dock.Children.Add(sv);
+                w = new Window
+                {
+                    WindowStyle = WindowStyle.None,
+                    ResizeMode = ResizeMode.NoResize,
+                    Topmost = true,
+                    ShowActivated = false,
+                    ShowInTaskbar = false,
+                    Content = dock,
+                    Width = 640,
+                    Height = 460,
+                    Left = 120,
+                    Top = 120,
+                    Title = "Kadr test défilement"
+                };
+                w.Show();
+                await Task.Delay(700);
+
+                var hwnd = new WindowInteropHelper(w).Handle;
+                Native.GetWindowRect(hwnd, out var rc);
+                var zone = new Int32Rect(rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top);
+                report.AppendLine($"Fenêtre de test : {zone.Width}×{zone.Height} px à {zone.X},{zone.Y}");
+                double k = VisualTreeHelper.GetDpi(w).DpiScaleY;
+                int expected = (int)Math.Round((headerH + footerH + rows * rowH) * k);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var (img, frames) = await Task.Run(() => ScrollCapture.LoopForTest(zone, 2));
+                report.AppendLine($"Assemblage : {frames} images en {sw.ElapsedMilliseconds} ms → {img.PixelWidth}×{img.PixelHeight} px (attendu ≈ {expected} px de haut)");
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(img));
+                using (var fs = File.Create(Path.Combine(dir, "defilement-reel.png"))) enc.Save(fs);
+                bool ok = Math.Abs(img.PixelHeight - expected) <= Math.Max(4, expected / 100) && frames > 3;
+                report.AppendLine(ok ? "OK    la page entière est assemblée, en-tête et pied une seule fois" : "ÉCHEC la hauteur assemblée ne correspond pas");
+                code = ok ? 0 : 1;
+            }
+            catch (Exception ex) { report.AppendLine("ERREUR : " + ex); }
+            finally { w?.Close(); }
+            File.WriteAllText(Path.Combine(dir, "rapport-defilement.txt"), report.ToString(), new UTF8Encoding(true));
+            Application.Current.Shutdown(code);
+        }
+    }
+}

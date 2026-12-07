@@ -3,16 +3,18 @@ using System.Runtime.InteropServices;
 
 namespace Kadr
 {
-    /// <summary>Appels Win32 utilisés par Kadr (capture GDI, raccourcis globaux, fenêtres).</summary>
+    /// <summary>Appels Win32 utilisés par Kadr (capture GDI, raccourcis globaux, fenêtres, souris).</summary>
     internal static class Native
     {
         public const int SM_XVIRTUALSCREEN = 76, SM_YVIRTUALSCREEN = 77, SM_CXVIRTUALSCREEN = 78, SM_CYVIRTUALSCREEN = 79;
         public const int SRCCOPY = 0x00CC0020, CAPTUREBLT = 0x40000000;
         public const int WM_HOTKEY = 0x0312;
-        public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
-        public const uint VK_SNAPSHOT = 0x2C;
+        public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_WIN = 0x8, MOD_NOREPEAT = 0x4000;
+        public const int VK_SNAPSHOT = 0x2C;
         public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
-        public const uint SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040;
+        public const uint SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040, SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002;
+        public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
+        public const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80;
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         public static readonly IntPtr HWND_MESSAGE = new IntPtr(-3);
 
@@ -37,6 +39,18 @@ namespace Kadr
             public int biClrUsed;
             public int biClrImportant;
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct CURSORINFO { public int cbSize, flags; public IntPtr hCursor; public POINT pt; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct ICONINFO { public bool fIcon; public int xHotspot, yHotspot; public IntPtr hbmMask, hbmColor; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MOUSEINPUT { public int dx, dy, mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct INPUT { public int type; public MOUSEINPUT mi; } // 40 octets en 64 bits, comme l'union Windows
 
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
         public delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdc, ref RECT rect, IntPtr data);
@@ -66,6 +80,41 @@ namespace Kadr
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
         [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc cb, IntPtr data);
+        [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint affinity);
+        [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int index);
+        [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hWnd, int index, int value);
+        [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref CURSORINFO info);
+        [DllImport("user32.dll")] public static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
+        [DllImport("user32.dll")] public static extern bool DrawIconEx(IntPtr hdc, int x, int y, IntPtr icon, int w, int h, int step, IntPtr brush, int flags);
+        [DllImport("user32.dll")] public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+        [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+
+        /// <summary>La fenêtre n'apparaît dans aucune capture ni enregistrement (Windows 10 2004 et plus).</summary>
+        public static void ExcludeFromCapture(IntPtr hwnd)
+        {
+            try { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE); } catch { }
+        }
+
+        /// <summary>Les clics traversent la fenêtre.</summary>
+        public static void MakeClickThrough(IntPtr hwnd)
+        {
+            int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+            SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        }
+
+        public static void MakeNoActivate(IntPtr hwnd)
+        {
+            int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+            SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        }
+
+        /// <summary>Molette de la souris (delta négatif = vers le bas), à l'endroit du curseur.</summary>
+        public static void Wheel(int delta)
+        {
+            var input = new INPUT { type = 0, mi = new MOUSEINPUT { mouseData = delta, dwFlags = 0x0800 } };
+            SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>());
+        }
     }
 }

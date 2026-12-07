@@ -57,7 +57,7 @@ namespace Kadr
         /// <summary>Crée la fenêtre système sans l'afficher (au démarrage).</summary>
         public void Prepare() => new WindowInteropHelper(this).EnsureHandle();
 
-        public void Open(CaptureResult cap, CaptureMode mode, Stopwatch sw, long captureMs)
+        public void Open(CaptureResult cap, CaptureMode mode, Stopwatch sw, long captureMs, Recipe recipe = null)
         {
             _cap = cap;
             _sw = sw;
@@ -65,7 +65,7 @@ namespace Kadr
             _busy = false;
             IsOpen = true;
 
-            _view = new OverlayView(cap, _settings, mode);
+            _view = new OverlayView(cap, _settings, mode, recipe);
             _view.ActionRequested += OnAction;
             Content = _view;
 
@@ -127,15 +127,35 @@ namespace Kadr
         async void OnAction(OverlayAction action)
         {
             if (_busy || _view == null) return;
-            if (action == OverlayAction.Cancel)
+            var app = Application.Current as App;
+            if (action == OverlayAction.Cancel || action == OverlayAction.Settings)
             {
                 _busy = true;
                 Finish();
+                if (action == OverlayAction.Settings) app?.ShowSettings();
                 return;
             }
             if (_view.Selection is not Rect sel || sel.Width < 1 || sel.Height < 1) return;
             _busy = true;
             var cap = _cap;
+            var recipe = _view.PendingRecipe;
+            var screen = new Int32Rect((int)Math.Round(sel.X) + cap.OriginX, (int)Math.Round(sel.Y) + cap.OriginY,
+                                       Math.Max(1, (int)Math.Round(sel.Width)), Math.Max(1, (int)Math.Round(sel.Height)));
+            _settings.LastX = screen.X;
+            _settings.LastY = screen.Y;
+            _settings.LastW = screen.Width;
+            _settings.LastH = screen.Height;
+
+            // Actions sur l'écran réel : on referme d'abord l'overlay.
+            if (action == OverlayAction.Scroll || action == OverlayAction.Video || action == OverlayAction.Gif)
+            {
+                _settings.Save();
+                Finish();
+                await System.Threading.Tasks.Task.Delay(150); // l'overlay doit avoir quitté l'écran
+                if (action == OverlayAction.Scroll) await ScrollCapture.RunAsync(screen, _settings);
+                else Recorder.Start(screen, action == OverlayAction.Video ? RecordKind.Video : RecordKind.Gif, _settings);
+                return;
+            }
 
             BitmapSource img;
             try { img = _view.Compose(); }
@@ -146,31 +166,34 @@ namespace Kadr
                 Finish();
                 return;
             }
-
-            _settings.LastX = (int)sel.X + cap.OriginX;
-            _settings.LastY = (int)sel.Y + cap.OriginY;
-            _settings.LastW = (int)sel.Width;
-            _settings.LastH = (int)sel.Height;
             _settings.Save();
             Finish();
 
+            var ctx = new CaptureContext { Time = cap.Time, ScreenX = screen.X, ScreenY = screen.Y };
             try
             {
+                if (action == OverlayAction.Enter)
+                {
+                    recipe = _settings.FindRecipe(_settings.EnterRecipe);
+                    action = recipe == null || (recipe.Steps.Count == 1 && recipe.Steps[0] == RecipeSteps.Copy) ? OverlayAction.Copy : OverlayAction.Recipe;
+                }
                 string text = null;
                 bool keep = true;
                 switch (action)
                 {
                     case OverlayAction.Copy:
-                        ImageActions.CopyImage(img);
-                        Toast.Show("Copié dans le presse-papiers", $"{img.PixelWidth} × {img.PixelHeight} px · collez avec Ctrl+V");
-                        break;
+                        await CaptureActions.CopyAsync(img, ctx, _settings);
+                        return; // l'historique est géré par CopyAsync
+                    case OverlayAction.Recipe:
+                        if (recipe != null) await CaptureActions.RunRecipeAsync(recipe, img, ctx, _settings);
+                        return;
                     case OverlayAction.Save:
                         var path = ImageActions.SaveAs(img, cap.Time);
-                        if (path != null) Toast.Show("Capture enregistrée", Path.GetFileName(path));
+                        if (path != null) Toast.Show("Capture enregistrée", Path.GetFileName(path), 4000, "Afficher", () => ImageActions.ShowInFolder(path));
                         else keep = false;
                         break;
                     case OverlayAction.Pin:
-                        new PinWindow(img, (int)sel.X + cap.OriginX, (int)sel.Y + cap.OriginY).Show();
+                        new PinWindow(img, screen.X, screen.Y).Show();
                         break;
                     case OverlayAction.Ocr:
                         text = await Ocr.RecognizeAsync(img);

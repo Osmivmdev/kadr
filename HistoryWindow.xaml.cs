@@ -46,7 +46,7 @@ namespace Kadr
         void Changed([CallerMemberName] string name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
-    public partial class HistoryWindow : Window
+    public partial class HistoryWindow : MacWindow
     {
         readonly ObservableCollection<HistoryItem> _items = new ObservableCollection<HistoryItem>();
         readonly ICollectionView _view;
@@ -54,7 +54,6 @@ namespace Kadr
         public HistoryWindow()
         {
             InitializeComponent();
-            Icon = Imaging.CreateBitmapSourceFromHIcon(TrayIcon.AppIcon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             List.ItemsSource = _items;
             _view = CollectionViewSource.GetDefaultView(_items);
             _view.Filter = Matches;
@@ -156,7 +155,7 @@ namespace Kadr
             int shown = _items.Count(Matches);
             string q = SearchBox.Text.Trim();
             CountText.Text = q.Length == 0
-                ? $"{_items.Count} capture{(_items.Count > 1 ? "s" : "")} · dossier {Paths.HistoryDir}"
+                ? $"{_items.Count} capture{(_items.Count > 1 ? "s" : "")} · Images\\Kadr"
                 : $"{shown} capture{(shown > 1 ? "s" : "")} contien{(shown > 1 ? "nent" : "t")} « {q} »";
             EmptyText.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -245,5 +244,7 @@ namespace Kadr
 
         /// <summary>Pour l'autotest : remplit la fenêtre sans l'afficher.</summary>
         internal void TestSearch(string q) => SearchBox.Text = q;
+
+        internal FrameworkElement PreviewRoot => Root;
     }
 }

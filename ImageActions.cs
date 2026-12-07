@@ -58,16 +58,65 @@ namespace Kadr
             enc.Save(fs);
         }
 
-        /// <summary>Copie l'image (formats bitmap et PNG, pour garder la qualité dans les applis récentes).</summary>
+        /// <summary>
+        /// Copie l'image : format PNG (transparence gardée, pour les applis récentes) et bitmap classique
+        /// (posé sur fond blanc si l'image a de la transparence, sinon elle deviendrait noire).
+        /// </summary>
         public static void CopyImage(BitmapSource img)
         {
             var data = new DataObject();
-            data.SetImage(img);
+            data.SetImage(HasTransparency(img) ? FlattenOnWhite(img) : img);
             data.SetData("PNG", new MemoryStream(EncodePng(img)), false);
             Retry(() => Clipboard.SetDataObject(data, true));
         }
 
         public static void CopyText(string text) => Retry(() => Clipboard.SetText(text));
+
+        /// <summary>Copie un fichier (vidéo, GIF) : il se colle dans l'Explorateur, Discord, Teams…</summary>
+        public static void CopyFile(string path)
+        {
+            var list = new System.Collections.Specialized.StringCollection { path };
+            Retry(() => Clipboard.SetFileDropList(list));
+        }
+
+        static bool HasTransparency(BitmapSource img)
+        {
+            if (img.Format != PixelFormats.Pbgra32 && img.Format != PixelFormats.Bgra32) return false;
+            int stride = img.PixelWidth * 4;
+            var px = new byte[stride * img.PixelHeight];
+            img.CopyPixels(px, stride, 0);
+            for (int i = 3; i < px.Length; i += 4) if (px[i] != 255) return true;
+            return false;
+        }
+
+        static BitmapSource FlattenOnWhite(BitmapSource img)
+        {
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, img.PixelWidth, img.PixelHeight));
+                dc.DrawImage(img, new Rect(0, 0, img.PixelWidth, img.PixelHeight));
+            }
+            var rtb = new RenderTargetBitmap(img.PixelWidth, img.PixelHeight, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            rtb.Freeze();
+            return rtb;
+        }
+
+        /// <summary>Enregistre sans boîte de dialogue (recettes) ; renvoie le chemin.</summary>
+        public static string SaveToFolder(BitmapSource img, string folder, DateTime time)
+        {
+            Directory.CreateDirectory(folder);
+            string path = UniquePath(folder, DefaultName(time), ".png");
+            Encode(img, path);
+            return path;
+        }
+
+        public static void ShowInFolder(string path)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
+            catch (Exception ex) { Log.Write("Explorateur : " + ex.Message); }
+        }
 
         static void Retry(Action action)
         {
