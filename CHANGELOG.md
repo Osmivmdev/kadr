@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 0.4.0 — 9 décembre 2026
+
+- **Projecteur** (touche S) : tout s'assombrit sauf la zone tracée ; plusieurs projecteurs éclairent leurs zones ensemble. On dessine librement dedans, son bord se saisit pour le déplacer.
+- **Loupe-bulle** (touche G) : un détail agrandi trois fois dans une bulle reliée à sa place par un trait. On glisse du détail jusqu'à l'endroit voulu pour la bulle, ou un simple clic la pose à côté. Glisser la bulle la déplace seule, glisser le petit cercle change le détail agrandi. Sa taille suit l'épaisseur choisie. Les flous et masques posés sur le détail apparaissent aussi dans la bulle : rien de masqué n'y réapparaît en grand.
+- **Clics et raccourcis dans les vidéos et GIF** : un cercle jaune à chaque clic (rouge pour le clic droit), un point tant que le bouton reste enfoncé, et les raccourcis (Ctrl+C, Alt+Tab, Entrée…) en touches en bas de l'image. Les lettres tapées seules ne s'affichent jamais (mots de passe). Deux interrupteurs dans Réglages > Capture et vidéo.
+- Les flous restent sous les dessins : une flèche posée sur une zone floutée reste visible.
+
 ## 0.3.1 — 9 décembre 2026
 
 - **Lignes qui suivent la souris désactivables** : les deux grands traits, horizontal et vertical, affichés pendant le tracé de la zone peuvent être retirés (Réglages > Capture et vidéo). La loupe reste.

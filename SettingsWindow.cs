@@ -373,6 +373,10 @@ namespace Kadr
                        Ui.Segmented(new[] { "10", "15", "20", "25" }, _s.GifFps switch { <= 10 => 0, <= 15 => 1, <= 20 => 2, _ => 3 },
                                     i => { _s.GifFps = new[] { 10, 15, 20, 25 }[i]; Changed(); })),
                 Ui.Row("Montrer le curseur", "Dans les vidéos et les GIF.", Ui.Switch(_s.RecordCursor, on => { _s.RecordCursor = on; Changed(); })),
+                Ui.Row("Montrer les clics", "Un cercle à chaque clic (jaune à gauche, rouge à droite), un point tant que le bouton reste enfoncé.",
+                       Ui.Switch(_s.RecordClicks, on => { _s.RecordClicks = on; Changed(); })),
+                Ui.Row("Montrer les raccourcis clavier", "En bas de la vidéo : Ctrl+C, Entrée, Échap… Les lettres tapées seules ne s'affichent jamais (mots de passe).",
+                       Ui.Switch(_s.RecordKeys, on => { _s.RecordKeys = on; Changed(); })),
                 Ui.Row("Dossier des vidéos", Paths.RecordDir, Ui.Button("Ouvrir", () =>
                 {
                     Directory.CreateDirectory(Paths.RecordDir);

@@ -22,6 +22,8 @@ namespace Kadr
         public const string Text = "M4,5 H16 M10,5 V16";
         public const string Step = "M3,10 A7,7 0 1 0 17,10 A7,7 0 1 0 3,10 Z M9,7.5 L10.5,6.5 V13.5";
         public const string Pixelate = "M4,4 H8 V8 H4 Z M12,4 H16 V8 H12 Z M8,8 H12 V12 H8 Z M4,12 H8 V16 H4 Z M12,12 H16 V16 H12 Z";
+        public const string Spotlight = "M3,3 H17 V17 H3 Z M7.5,7.5 H12.5 V12.5 H7.5 Z M3,7.5 L7.5,3 M12.5,17 L17,12.5";
+        public const string Loupe = "M2.5,15.5 A2,2 0 1 0 6.5,15.5 A2,2 0 1 0 2.5,15.5 Z M5.9,14 L9.4,10.3 M8,7 A4.5,4.5 0 1 0 17,7 A4.5,4.5 0 1 0 8,7 Z";
         public const string Undo = "M7,5 L3,9 L7,13 M3,9 H12 A4,4 0 0 1 12,17 H9";
         public const string Redo = "M13,5 L17,9 L13,13 M17,9 H8 A4,4 0 0 0 8,17 H11";
         public const string Copy = "M7,7 H17 V17 H7 Z M13,7 V3 H3 V13 H7";

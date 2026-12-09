@@ -120,6 +120,10 @@ namespace Kadr
         public int VideoFps { get; set; } = 30;
         public int GifFps { get; set; } = 15;
         public bool RecordCursor { get; set; } = true;
+        /// <summary>Un cercle à chaque clic dans les vidéos et GIF.</summary>
+        public bool RecordClicks { get; set; } = true;
+        /// <summary>Les raccourcis (Ctrl+C, Entrée…) en bas des vidéos et GIF ; jamais les lettres tapées seules.</summary>
+        public bool RecordKeys { get; set; } = true;
         /// <summary>Défilement : "lent", "normal", "rapide".</summary>
         public string ScrollSpeed { get; set; } = "normal";
 

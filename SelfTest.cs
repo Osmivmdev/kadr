@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -137,6 +138,7 @@ namespace Kadr
                 TestGif(outDir);
                 TestMp4(outDir);
                 TestClips(cap, outDir);
+                TestHighlights(cap, outDir);
                 TestThemesAndScreens(cap, outDir);
             }
             catch (Exception ex)
@@ -704,7 +706,7 @@ namespace Kadr
                 File.Copy(gifSrc, temp, true);
                 var toSave = RecordedClip.FromFile(temp, 15);
                 string saved = Wait(ClipActions.SaveAsync(toSave, 500, 1500));
-                Check(saved != null && File.Exists(saved) && Path.GetDirectoryName(saved) == Paths.RecordDir && !File.Exists(temp),
+                Check(saved != null && File.Exists(saved) && Path.GetFullPath(Path.GetDirectoryName(saved)) == Path.GetFullPath(Paths.RecordDir) && !File.Exists(temp),
                       "Enregistrer : l'extrait arrive dans le dossier des vidéos, l'enregistrement temporaire est retiré");
                 // Copier sans enregistrer : l'extrait est préparé hors du dossier des vidéos (le presse-papiers n'est pas touché ici)
                 File.Copy(gifSrc, temp, true);
@@ -769,6 +771,180 @@ namespace Kadr
                 Render(noLines, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "1c-sans-lignes.png"), new Int32Rect(300, 160, 1300, 760));
             }
             catch (Exception ex) { Check(false, "montage : " + ex); }
+        }
+
+        // ------------------------------------------------------------------ projecteur, loupe-bulle, clics et touches
+
+        static Color PixelOf(BitmapSource img, int x, int y)
+        {
+            var c = new FormatConvertedBitmap(img, PixelFormats.Bgra32, null, 0);
+            var p = new byte[4];
+            c.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0);
+            return Color.FromRgb(p[2], p[1], p[0]);
+        }
+
+        static int Diff(Color a, Color b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+        static double Luma(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+
+        static byte[] Region(CaptureResult cap, Int32Rect r)
+        {
+            var c = new FormatConvertedBitmap(new CroppedBitmap(cap.Image, r), PixelFormats.Bgra32, null, 0);
+            var px = new byte[r.Width * r.Height * 4];
+            c.CopyPixels(px, r.Width * 4, 0);
+            return px;
+        }
+
+        static void TestHighlights(CaptureResult cap, string outDir)
+        {
+            Section("13. Projecteur, loupe-bulle, clics et touches");
+            try
+            {
+                var s = new AppSettings();
+                var sel = new Rect(150, 110, 1100, 640);
+                var orange = (Color)ColorConverter.ConvertFromString("#FF5A1F");
+                // Pixel de l'export à l'endroit (x, y) de la capture
+                Color At(BitmapSource img, double x, double y) => PixelOf(img, (int)(x - sel.X), (int)(y - sel.Y));
+
+                // --- Projecteur
+                var view = new OverlayView(cap, s, CaptureMode.Region);
+                view.TestSetSelection(sel);
+                var raw = view.Compose();
+                var arrow = new ShapeAnnotation(ToolKind.Arrow, orange, 6, new Point(300, 640));
+                arrow.Update(new Point(420, 560), false);
+                view.AddAnnotation(arrow);
+                view.TestDraw(ToolKind.Spotlight, new Point(840, 550), new Point(1210, 612));
+                var spot = view.Annotations.OfType<SpotlightAnnotation>().SingleOrDefault();
+                var lit = view.Compose();
+                Check(spot != null && Diff(At(lit, 1000, 580), At(raw, 1000, 580)) == 0 && Luma(At(lit, 400, 300)) < Luma(At(raw, 400, 300)) * 0.6,
+                      $"projecteur : la zone reste intacte, le reste s'assombrit (luminosité {Luma(At(raw, 400, 300)):0} → {Luma(At(lit, 400, 300)):0})");
+                Check(Diff(At(lit, 360, 600), orange) < 40, "une flèche posée dans la partie sombre reste vive (le voile passe dessous)");
+                Check(view.TestHit(new Point(1000, 580)) == null && view.TestHit(new Point(842, 580)) == spot,
+                      "on dessine librement dans la zone éclairée ; son bord se saisit pour la déplacer");
+                Render(view, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2f-projecteur.png"), new Int32Rect(90, 60, 1420, 760));
+                view.TestDraw(ToolKind.Spotlight, new Point(170, 340), new Point(460, 400));
+                var two = view.Compose();
+                Check(view.Annotations.OfType<SpotlightAnnotation>().Count() == 2 && Diff(At(two, 1000, 580), At(raw, 1000, 580)) == 0
+                      && Diff(At(two, 300, 370), At(raw, 300, 370)) == 0 && Luma(At(two, 700, 250)) < Luma(At(raw, 700, 250)) * 0.6,
+                      "deux projecteurs éclairent leurs deux zones ensemble");
+                view.Undo();
+                Check(view.Annotations.OfType<SpotlightAnnotation>().Count() == 1, "Ctrl+Z retire le dernier projecteur");
+
+                // --- Loupe-bulle : le détail apparaît trois fois plus grand dans la bulle
+                var lv = new OverlayView(cap, s, CaptureMode.Region);
+                lv.TestSetSelection(sel);
+                var rawL = lv.Compose();
+                var src = new Point(540, 657);   // la clé d'API, en clair dans la capture
+                var ctr = new Point(900, 300);
+                lv.TestDraw(ToolKind.Loupe, src, ctr);
+                var loupe = lv.Annotations.OfType<LoupeAnnotation>().SingleOrDefault();
+                var big = lv.Compose();
+                var offsets = new[] { (0, 0), (-7, -3), (5, 2), (8, -6), (-4, 6), (2, -8) };
+                int worst = offsets.Max(o => Diff(At(big, ctr.X + 3 * o.Item1 + 1, ctr.Y + 3 * o.Item2 + 1), At(rawL, src.X + o.Item1, src.Y + o.Item2)));
+                Check(loupe != null && Math.Abs(loupe.Radius - 80) < 0.01 && worst <= 24, $"loupe-bulle : le détail apparaît agrandi trois fois dans la bulle (écart max {worst})");
+
+                lv.AddAnnotation(new PixelateAnnotation(cap, new Rect(420, 638, 240, 38), 12));
+                var masked = lv.Compose();
+                int worstMasked = offsets.Max(o => Diff(At(masked, ctr.X + 3 * o.Item1 + 1, ctr.Y + 3 * o.Item2 + 1), At(masked, src.X + o.Item1, src.Y + o.Item2)));
+                int changed = offsets.Count(o => Diff(At(masked, ctr.X + 3 * o.Item1 + 1, ctr.Y + 3 * o.Item2 + 1), At(big, ctr.X + 3 * o.Item1 + 1, ctr.Y + 3 * o.Item2 + 1)) > 30);
+                Check(worstMasked <= 24 && changed >= 2, "un flou posé sur le détail apparaît aussi dans la bulle : rien de masqué ne réapparaît en grand");
+
+                var c0 = loupe.Center; var s0 = loupe.Source;
+                bool bubbleMoved = lv.TestDrag(c0, new Vector(60, 40)) && loupe.Center == c0 + new Vector(60, 40) && loupe.Source == s0;
+                bool sourceMoved = lv.TestDrag(s0, new Vector(-30, 0)) && loupe.Source == s0 + new Vector(-30, 0) && loupe.Center == c0 + new Vector(60, 40);
+                lv.Undo();
+                Check(bubbleMoved && sourceMoved && loupe.Source == s0, "glisser la bulle la déplace seule, glisser le petit cercle change le détail, Ctrl+Z le remet");
+                bool lineMoves = lv.TestDrag(s0 + (loupe.Center - s0) * 0.5, new Vector(0, 20)) && loupe.Source == s0 + new Vector(0, 20);
+                lv.Undo();
+                Check(lineMoves && loupe.Source == s0, "glisser le trait déplace tout l'ensemble");
+
+                var lv2 = new OverlayView(cap, s, CaptureMode.Region);
+                lv2.TestSetSelection(sel);
+                lv2.TestDraw(ToolKind.Loupe, new Point(1210, 150), new Point(1210, 150));
+                var auto = lv2.Annotations.OfType<LoupeAnnotation>().SingleOrDefault();
+                Check(auto != null && sel.Contains(new Rect(auto.Center.X - auto.Radius, auto.Center.Y - auto.Radius, 2 * auto.Radius, 2 * auto.Radius)),
+                      "un simple clic pose la bulle à côté du détail, sans sortir de la zone");
+
+                // Aperçu : la loupe sur « TVA 20 % », bulle dans la partie vide à gauche des totaux
+                var demo = new OverlayView(cap, s, CaptureMode.Region);
+                demo.TestSetSelection(sel);
+                demo.AddAnnotation(new LoupeAnnotation(orange, 3, cap, demo.Annotations, new Point(895, 545), new Point(560, 520), 110));
+                Render(demo, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2g-loupe.png"), new Int32Rect(90, 60, 1420, 760));
+
+                // Aperçu des deux ensemble : le total éclairé, son montant agrandi dans la partie sombre
+                var duo = new OverlayView(cap, s, CaptureMode.Region);
+                duo.TestSetSelection(sel);
+                duo.AddAnnotation(new PixelateAnnotation(cap, new Rect(420, 638, 240, 38), 12));
+                duo.AddAnnotation(new PixelateAnnotation(cap, new Rect(178, 698, 616, 30), 12));
+                duo.AddAnnotation(new SpotlightAnnotation(cap.Bounds, new Rect(842, 548, 372, 64), 6));
+                duo.AddAnnotation(new LoupeAnnotation(orange, 3, cap, duo.Annotations, new Point(1097, 580), new Point(640, 420), 130));
+                Render(duo, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2h-projecteur-loupe.png"), new Int32Rect(90, 60, 1420, 760));
+
+                // --- Clics et touches dans les enregistrements
+                string J(string[] k) => k == null ? "—" : string.Join("+", k);
+                Check(InputOverlay.Describe(0x41, false, false, false, false, false) == null && InputOverlay.Describe(0x41, false, false, true, false, false) == null
+                      && InputOverlay.Describe(0x30, false, false, false, false, true) == null && InputOverlay.Describe(0x08, false, false, false, false, false) == null
+                      && InputOverlay.Describe(0x20, false, false, false, false, false) == null,
+                      "lettres, Maj + lettre, AltGr + touche, Espace et Retour arrière seuls ne s'affichent jamais (mots de passe)");
+                Check(J(InputOverlay.Describe(0x43, true, false, false, false, false)) == "Ctrl+C" && J(InputOverlay.Describe(0x53, true, false, true, false, false)) == "Ctrl+Maj+S"
+                      && J(InputOverlay.Describe(0x0D, false, false, false, false, false)) == "Entrée" && J(InputOverlay.Describe(0x09, false, true, false, false, false)) == "Alt+Tab"
+                      && J(InputOverlay.Describe(0x74, false, false, false, false, false)) == "F5",
+                      "raccourcis et touches spéciales reconnus (Ctrl+C, Ctrl+Maj+S, Entrée, Alt+Tab, F5)");
+
+                var zone = new Int32Rect((int)sel.X, (int)sel.Y, (int)sel.Width, 500);
+                var frame = Region(cap, zone);
+                var basePx = (byte[])frame.Clone();
+                var ov = new InputOverlay(zone, true, true, Dispatcher.CurrentDispatcher);
+                var click = new Point(zone.X + 760, zone.Y + 470);
+                ov.OnButton(click, true, false);
+                ov.OnButton(click, false, false);
+                ov.ShowKeys(new[] { "Ctrl", "C" });
+                Pump(150);
+                ov.Draw(frame, zone.Width, zone.Height);
+                int Count(byte[] p, int cx, int cy, int r, Func<Color, bool> f)
+                {
+                    int n = 0;
+                    for (int y = Math.Max(0, cy - r); y < Math.Min(zone.Height, cy + r); y++)
+                        for (int x = Math.Max(0, cx - r); x < Math.Min(zone.Width, cx + r); x++)
+                        {
+                            int i = (y * zone.Width + x) * 4;
+                            if (f(Color.FromRgb(p[i + 2], p[i + 1], p[i]))) n++;
+                        }
+                    return n;
+                }
+                bool Yellow(Color c) => c.R > 200 && c.G > 140 && c.B < 110;
+                bool Dark(Color c) => c.R < 90 && c.G < 90 && c.B < 90;
+                int ring = Count(frame, 760, 470, 40, Yellow) - Count(basePx, 760, 470, 40, Yellow);
+                int badge = Count(frame, zone.Width / 2, zone.Height - 60, 120, Dark) - Count(basePx, zone.Width / 2, zone.Height - 60, 120, Dark);
+                Check(ring > 40 && badge > 1500, $"un clic dessine un cercle jaune ({ring} px), Ctrl+C s'affiche en touches en bas de l'image ({badge} px)");
+                SavePng(frame, zone.Width, zone.Height, Path.Combine(outDir, "19-clics-touches.png"));
+
+                var frame2 = Region(cap, zone);
+                var base2 = (byte[])frame2.Clone();
+                var held = new Point(zone.X + 300, zone.Y + 300);
+                ov.OnMove(held);
+                ov.OnButton(held, true, true);
+                Thread.Sleep(600); // le cercle du clic est fini, le bouton reste enfoncé
+                ov.Draw(frame2, zone.Width, zone.Height);
+                bool Red(Color c) => c.R > 200 && c.G < 140 && c.B < 120;
+                int dot = Count(frame2, 300, 300, 16, Red) - Count(base2, 300, 300, 16, Red);
+                Check(dot > 100, $"clic droit maintenu : un point rouge reste sous la souris ({dot} px)");
+
+                var hooks = new InputOverlay(zone, true, true, Dispatcher.CurrentDispatcher);
+                bool hooked = hooks.Start() && hooks.Hooked;
+                InputOverlay.PokeForTest();
+                var seen = hooks.Seen;
+                for (int i = 0; i < 40 && (seen.Mouse == 0 || seen.Keys == 0); i++) { Thread.Sleep(25); seen = hooks.Seen; }
+                hooks.Dispose();
+                Check(hooked && seen.Mouse > 0 && seen.Keys > 0,
+                      $"crochets souris et clavier posés pendant l'enregistrement : Windows leur livre les événements ({seen.Mouse} souris, {seen.Keys} clavier), sans rien bloquer");
+            }
+            catch (Exception ex) { Check(false, "projecteur, loupe, clics : " + ex); }
+        }
+
+        static void SavePng(byte[] bgra, int w, int h, string path)
+        {
+            var img = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, bgra, w * 4);
+            Save(img, path);
         }
 
         static byte[] RenderPixels(FrameworkElement el, int w, int h)

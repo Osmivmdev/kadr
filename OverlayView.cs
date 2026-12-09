@@ -44,6 +44,8 @@ namespace Kadr
         /// <summary>Élément sous la souris (on peut le déplacer en le faisant glisser).</summary>
         internal Annotation HoverAnnotation { get; private set; }
         Vector _moveTotal;
+        /// <summary>Ce que déplace le glisser en cours (tout l'élément, ou la bulle seule d'une loupe).</summary>
+        Action<Vector> _mover;
         Point _lastPx;
         ToolKind _toolBeforePicker = ToolKind.Arrow;
 
@@ -101,6 +103,8 @@ namespace Kadr
         double FontPx => new[] { 16.0, 22.0, 30.0 }[ThicknessLevel] * Scale;
         double StepRadiusPx => new[] { 11.0, 14.0, 18.0 }[ThicknessLevel] * Scale;
         double BlockPx => new[] { 8.0, 12.0, 18.0 }[ThicknessLevel] * Scale;
+        double LoupeRadiusPx => new[] { 60.0, 80.0, 110.0 }[ThicknessLevel] * Scale;
+        double LoupeRingPx => Math.Max(2.0 * Scale, StrokePx * 0.75);
 
         public OverlayView(CaptureResult cap, AppSettings settings, CaptureMode mode, Recipe recipe = null)
         {
@@ -265,6 +269,7 @@ namespace Kadr
                 {
                     // Glisser un élément déjà posé le déplace, quel que soit l'outil choisi.
                     SelectedAnnotation = hit;
+                    _mover = hit.MoverAt(px, 6 * Scale);
                     _lastPx = px;
                     _moveTotal = new Vector();
                     Begin(DragKind.MoveAnnotation);
@@ -289,8 +294,9 @@ namespace Kadr
         {
             if (Selection is not Rect sel || !sel.Contains(px)) return null;
             double tol = 6 * Scale;
-            for (int i = Annotations.Count - 1; i >= 0; i--)
-                if (Annotations[i].HitTest(px, tol)) return Annotations[i];
+            // Du dessus vers le dessous : les loupes d'abord, le projecteur et les flous en dernier.
+            foreach (var a in AnnotationRenderer.InOrder(Annotations).Reverse())
+                if (a.HitTest(px, tol)) return a;
             return null;
         }
 
@@ -328,6 +334,12 @@ namespace Kadr
                     break;
                 case ToolKind.Pixelate:
                     Current = new PixelateAnnotation(Cap, px, BlockPx);
+                    break;
+                case ToolKind.Spotlight:
+                    Current = new SpotlightAnnotation(Cap.Bounds, px, 6 * Scale);
+                    break;
+                case ToolKind.Loupe:
+                    Current = new LoupeAnnotation(CurrentColor, LoupeRingPx, Cap, Annotations, px, LoupeRadiusPx);
                     break;
                 default:
                     Current = new ShapeAnnotation(Tool, CurrentColor, StrokePx, px);
@@ -369,7 +381,7 @@ namespace Kadr
                     var d = px - _lastPx;
                     if (SelectedAnnotation != null && d.Length > 0)
                     {
-                        SelectedAnnotation.Offset(d);
+                        _mover(d);
                         _moveTotal += d;
                         _lastPx = px;
                         _annLayer.InvalidateVisual();
@@ -419,6 +431,7 @@ namespace Kadr
                     Reposition();
                     break;
                 case DragKind.Draw:
+                    if (Current is LoupeAnnotation loupe && Selection is Rect area) loupe.Settle(area);
                     if (Current != null && Current.IsValid) AddAnnotation(Current);
                     Current = null;
                     _annLayer.InvalidateVisual();
@@ -426,9 +439,9 @@ namespace Kadr
                 case DragKind.MoveAnnotation:
                     if (SelectedAnnotation != null && _moveTotal.Length > 0.5)
                     {
-                        var a = SelectedAnnotation;
+                        var mover = _mover;
                         var total = _moveTotal;
-                        PushEdit(() => a.Offset(-total), () => a.Offset(total));
+                        PushEdit(() => mover(-total), () => mover(total));
                     }
                     _annLayer.InvalidateVisual();
                     break;
@@ -451,7 +464,7 @@ namespace Kadr
             _drag = DragKind.None;
             if (_surface.IsMouseCaptured) _surface.ReleaseMouseCapture();
             if (kind == DragKind.Draw) { Current = null; _annLayer.InvalidateVisual(); }
-            else if (kind == DragKind.MoveAnnotation) { SelectedAnnotation?.Offset(-_moveTotal); _annLayer.InvalidateVisual(); }
+            else if (kind == DragKind.MoveAnnotation) { if (SelectedAnnotation != null) _mover?.Invoke(-_moveTotal); _annLayer.InvalidateVisual(); }
             else if (kind == DragKind.NewSelection) Selection = null;
             else if (kind == DragKind.Move || kind == DragKind.Resize) { Selection = _selStart; Reposition(); }
             _chrome.InvalidateVisual();
@@ -636,6 +649,8 @@ namespace Kadr
             Key.T => ToolKind.Text,
             Key.N => ToolKind.Step,
             Key.B => ToolKind.Pixelate,
+            Key.S => ToolKind.Spotlight,
+            Key.G => ToolKind.Loupe,
             _ => null
         };
 
@@ -839,7 +854,7 @@ namespace Kadr
                 if (_settings.CustomColors.Count > 6) _settings.CustomColors.RemoveRange(6, _settings.CustomColors.Count - 6);
             }
             SyncPicker();
-            if (switchTool && (Tool == ToolKind.None || Tool == ToolKind.Pixelate)) SetTool(ToolKind.Arrow);
+            if (switchTool && (Tool == ToolKind.None || Tool == ToolKind.Pixelate || Tool == ToolKind.Spotlight)) SetTool(ToolKind.Arrow);
         }
 
         void CycleThickness()
@@ -886,6 +901,8 @@ namespace Kadr
             AddTool(stack, ToolKind.Highlighter, Icons.Highlighter, "Surligneur (H)");
             AddTool(stack, ToolKind.Text, Icons.Text, "Texte (T)");
             AddTool(stack, ToolKind.Step, Icons.Step, "Étape numérotée (N)");
+            AddTool(stack, ToolKind.Spotlight, Icons.Spotlight, "Projecteur : éclaire une zone, assombrit le reste (S)");
+            AddTool(stack, ToolKind.Loupe, Icons.Loupe, "Loupe : agrandit un détail dans une bulle (G)");
             AddTool(stack, ToolKind.Pixelate, Icons.Pixelate, "Flouter (B)");
             var redact = IconButton(Icons.Make(Icons.EyeSlash), "Masquer les infos sensibles (M)");
             redact.Click += (s, e) => RedactNow();
@@ -1318,6 +1335,28 @@ namespace Kadr
         }
 
         internal Annotation TestHit(Point px) => HitAnnotation(px);
+
+        /// <summary>Comme un glisser à la souris : saisit l'élément en px et le déplace de d (annulable).</summary>
+        internal bool TestDrag(Point px, Vector d)
+        {
+            var a = HitAnnotation(px);
+            if (a == null) return false;
+            var mover = a.MoverAt(px, 6 * Scale);
+            SelectedAnnotation = a;
+            mover(d);
+            PushEdit(() => mover(-d), () => mover(d));
+            _annLayer.InvalidateVisual();
+            return true;
+        }
+
+        /// <summary>Comme un tracé à la souris avec l'outil choisi, de a à b.</summary>
+        internal void TestDraw(ToolKind tool, Point a, Point b)
+        {
+            SetTool(tool);
+            BeginAnnotation(a);
+            Current?.Update(b, false);
+            FinishDrag();
+        }
         internal void TestDeleteSelected() => DeleteSelected();
         internal void TestPick(Point px) { SetTool(ToolKind.Arrow); SetTool(ToolKind.Picker); PickColor(px); }
         internal void TestShowPalette() => SetPaletteVisible(true);
@@ -1359,8 +1398,7 @@ namespace Kadr
             dc.PushTransform(new ScaleTransform(1 / _v.Scale, 1 / _v.Scale));
             bool clip = _v.Selection is Rect;
             if (_v.Selection is Rect s) dc.PushClip(new RectangleGeometry(s));
-            foreach (var a in _v.Annotations) a.Render(dc);
-            _v.Current?.Render(dc);
+            AnnotationRenderer.RenderAll(dc, _v.Annotations, _v.Current);
             if (clip) dc.Pop();
             // Contour pointillé de l'élément survolé ou choisi : on voit ce qu'on va déplacer
             var mark = _v.HoverAnnotation ?? _v.SelectedAnnotation;

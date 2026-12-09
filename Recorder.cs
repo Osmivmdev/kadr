@@ -121,6 +121,8 @@ namespace Kadr
         readonly Stopwatch _clock = new Stopwatch();
         readonly ZoneFrame _frame;
         readonly PreviewCollector _preview = new PreviewCollector();
+        /// <summary>Clics et raccourcis dessinés dans les images (selon les réglages).</summary>
+        InputOverlay _input;
         int _fps;
         readonly FloatingPill _bar;
         readonly DispatcherTimer _tick;
@@ -175,7 +177,10 @@ namespace Kadr
             return b;
         }
 
-        TimeSpan Elapsed => TimeSpan.FromMilliseconds(Math.Max(0, _clock.ElapsedMilliseconds - _pausedMs - (_paused ? _clock.ElapsedMilliseconds - _pauseStart : 0)));
+        /// <summary>Pour les essais : les clics et touches de l'enregistrement en cours.</summary>
+        internal InputOverlay Input => _input;
+
+        internal TimeSpan Elapsed => TimeSpan.FromMilliseconds(Math.Max(0, _clock.ElapsedMilliseconds - _pausedMs - (_paused ? _clock.ElapsedMilliseconds - _pauseStart : 0)));
 
         public static void Start(Int32Rect zone, RecordKind kind, AppSettings s)
         {
@@ -202,6 +207,11 @@ namespace Kadr
             _clock.Start();
             int fps = _fps = _kind == RecordKind.Video ? _s.VideoFps : _s.GifFps;
             bool cursor = _s.RecordCursor;
+            if (_s.RecordClicks || _s.RecordKeys)
+            {
+                _input = new InputOverlay(_zone, _s.RecordClicks, _s.RecordKeys, Dispatcher.CurrentDispatcher);
+                _input.Start();
+            }
             _thread = new Thread(() => Loop(fps, cursor)) { IsBackground = true, Name = "Kadr enregistrement", Priority = ThreadPriority.AboveNormal };
             _thread.Start();
             Log.Write($"Enregistrement {_kind} : {_zone.Width}×{_zone.Height} à {fps} i/s → {_path}");
@@ -218,6 +228,7 @@ namespace Kadr
                 long now = _clock.ElapsedMilliseconds - _pausedMs;
                 if (now < next) { Thread.Sleep((int)Math.Max(1, Math.Min(15, next - now))); continue; }
                 var px = grab.Grab(cursor);
+                _input?.Draw(px, _zone.Width, _zone.Height);
                 if (_sink.Add(px, now)) { _frames++; _preview.Add(px, now); } else _dropped++;
                 next += (long)interval;
                 if (next < now - interval * 3) next = now; // retard : on ne rattrape pas
@@ -237,6 +248,7 @@ namespace Kadr
             _stop = true;
             long end = _clock.ElapsedMilliseconds - _pausedMs;
             _thread?.Join(2000);
+            _input?.Dispose();
             _tick.Stop();
             _frame.Close();
             _bar.SetTitle(_kind == RecordKind.Video ? "Finalisation de la vidéo…" : "Finalisation du GIF…");
@@ -271,6 +283,7 @@ namespace Kadr
             Log.Write($"Enregistrement annulé après {Elapsed.TotalSeconds:0.0} s ({_frames} images)");
             _stop = true;
             _thread?.Join(2000);
+            _input?.Dispose();
             _tick.Stop();
             _sink.Abort();
             _frame.Close();

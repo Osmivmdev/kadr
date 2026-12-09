@@ -25,7 +25,7 @@ namespace Kadr
             {
                 dc.PushTransform(new TranslateTransform(-sel.X, -sel.Y));
                 dc.DrawImage(crop, new Rect(sel.X, sel.Y, sel.Width, sel.Height));
-                foreach (var a in annotations) a.Render(dc);
+                AnnotationRenderer.RenderAll(dc, annotations);
                 dc.Pop();
             }
             var rtb = new RenderTargetBitmap(sel.Width, sel.Height, 96, 96, PixelFormats.Pbgra32);

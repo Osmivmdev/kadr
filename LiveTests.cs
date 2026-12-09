@@ -100,7 +100,19 @@ namespace Kadr
                     Recorder.Finished += h;
                     Recorder.Start(zone, kind, s);
                     bool started = Recorder.Current != null;
-                    await Task.Delay(3000);
+                    // Un clic et Ctrl+C, comme s'ils venaient de la souris et du clavier, au bout d'une seconde
+                    double clickMs = -1;
+                    var clickPt = new Point(zone.X + (int)(zone.Width * 0.94), zone.Y + (int)(zone.Height * 0.1));
+                    if (kind == RecordKind.Video && Recorder.Current?.Input is InputOverlay input)
+                    {
+                        await Task.Delay(1000);
+                        clickMs = Recorder.Current.Elapsed.TotalMilliseconds;
+                        input.OnButton(clickPt, true, false);
+                        input.OnButton(clickPt, false, false);
+                        input.ShowKeys(new[] { "Ctrl", "C" });
+                        await Task.Delay(2000);
+                    }
+                    else await Task.Delay(3000);
                     Recorder.Current?.Stop();
                     var finished = await Task.WhenAny(done.Task, Task.Delay(30000));
                     Recorder.Finished -= h;
@@ -124,6 +136,39 @@ namespace Kadr
                     }
                     report.AppendLine((ok ? "OK    " : "ÉCHEC ") + $"enregistrement {kind} réel");
                     if (!ok) { code = 1; continue; }
+
+                    if (kind == RecordKind.Video)
+                    {
+                        bool inputOk = clickMs >= 0;
+                        int ring = 0, keys = 0;
+                        if (inputOk)
+                        {
+                            using var rd = new VideoReader(path);
+                            int vw = rd.Width, vh = rd.Height;
+                            int Count(byte[] f, int x0, int y0, int x1, int y1, Func<byte, byte, byte, bool> test)
+                            {
+                                int n = 0;
+                                for (int y = Math.Max(0, y0); y < Math.Min(vh, y1); y++)
+                                    for (int x = Math.Max(0, x0); x < Math.Min(vw, x1); x++)
+                                    {
+                                        int i = (y * vw + x) * 4;
+                                        if (test(f[i + 2], f[i + 1], f[i])) n++;
+                                    }
+                                return n;
+                            }
+                            static bool Yellow(byte r, byte g, byte b) => r > 190 && g > 130 && b < 120;
+                            static bool Dark(byte r, byte g, byte b) => r < 90 && g < 90 && b < 90;
+                            int cx = (int)(clickPt.X - zone.X), cy = (int)(clickPt.Y - zone.Y);
+                            var before = rd.FrameAt(TimeSpan.FromMilliseconds(Math.Max(0, clickMs - 300)));
+                            var atClick = rd.FrameAt(TimeSpan.FromMilliseconds(clickMs + 130));
+                            var later = rd.FrameAt(TimeSpan.FromMilliseconds(clickMs + 500));
+                            ring = Count(atClick, cx - 45, cy - 45, cx + 45, cy + 45, Yellow) - Count(before, cx - 45, cy - 45, cx + 45, cy + 45, Yellow);
+                            keys = Count(later, vw / 4, vh * 3 / 4, vw * 3 / 4, vh, Dark) - Count(before, vw / 4, vh * 3 / 4, vw * 3 / 4, vh, Dark);
+                            inputOk = ring > 30 && keys > 400;
+                        }
+                        report.AppendLine((inputOk ? "OK    " : "ÉCHEC ") + $"clic et Ctrl+C visibles dans la vidéo relue (cercle : {ring} px, touches : {keys} px)");
+                        if (!inputOk) code = 1;
+                    }
 
                     // Montage : ne garder qu'une seconde de l'enregistrement réel
                     var clip = RecordedClip.FromFile(path, kind == RecordKind.Video ? s.VideoFps : s.GifFps);

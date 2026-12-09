@@ -107,7 +107,7 @@
                 </Border>
                 <StackPanel>
                   <TextBlock Style="{StaticResource ItemTitle}" FontWeight="SemiBold" Text="Impr. écran, tracez la zone, Entrée"/>
-                  <TextBlock Style="{StaticResource ItemDesc}" Text="Annotez sur place : flèches, texte, numéros, flou, texte de l'image."/>
+                  <TextBlock Style="{StaticResource ItemDesc}" Text="Annotez sur place : flèches, texte, numéros, projecteur, loupe, flou."/>
                 </StackPanel>
               </DockPanel>
               <DockPanel Margin="0,0,0,13">

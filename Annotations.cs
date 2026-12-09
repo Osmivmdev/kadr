@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    public enum ToolKind { None, Pen, Line, Arrow, Rectangle, Ellipse, Highlighter, Text, Step, Pixelate, Picker }
+    public enum ToolKind { None, Pen, Line, Arrow, Rectangle, Ellipse, Highlighter, Text, Step, Pixelate, Spotlight, Loupe, Picker }
 
     /// <summary>Un dessin posé sur la capture. Toutes les coordonnées sont en pixels de l'image.</summary>
     public abstract class Annotation
@@ -18,6 +18,12 @@ namespace Kadr
 
         public abstract void Render(DrawingContext dc);
         public virtual void Update(Point p, bool shift) { }
+
+        /// <summary>Couche de dessin : 0 flous et masques, 1 projecteur, 2 dessins, 3 loupes (au-dessus de tout).</summary>
+        public virtual int Layer => 2;
+
+        /// <summary>Ce que déplace un glisser commencé en p (tout l'élément, sauf pour la loupe : bulle ou détail).</summary>
+        public virtual Action<Vector> MoverAt(Point p, double tol) => Offset;
         public virtual bool IsValid => true;
 
         /// <summary>Rectangle qui englobe le dessin (pixels de l'image).</summary>
@@ -395,6 +401,9 @@ namespace Kadr
 
         public override bool IsValid { get { var a = Area; return !a.IsEmpty && a.Width >= 3 && a.Height >= 3; } }
 
+        /// <summary>Sous les dessins : une flèche posée sur un flou reste visible.</summary>
+        public override int Layer => 0;
+
         public override Rect Bounds => Area;
 
         public override bool HitTest(Point p, double tol)
@@ -429,6 +438,273 @@ namespace Kadr
                 _cacheRect = a;
             }
             dc.DrawImage(_cache, a);
+        }
+    }
+
+    /// <summary>
+    /// Projecteur : tout s'assombrit autour de la zone choisie. Plusieurs projecteurs éclairent
+    /// leurs zones ensemble (un seul voile percé de plusieurs trous).
+    /// </summary>
+    public sealed class SpotlightAnnotation : Annotation
+    {
+        static readonly Brush Veil = Theme.Frozen(Color.FromArgb(150, 0, 0, 0));
+        readonly Rect _area;
+        readonly double _corner;
+        Point _start, _end;
+
+        /// <param name="area">Toute la capture : le voile la couvre, sauf la zone éclairée.</param>
+        public SpotlightAnnotation(Rect area, Point start, double corner)
+        {
+            _area = area;
+            _corner = corner;
+            _start = _end = start;
+        }
+
+        public SpotlightAnnotation(Rect area, Rect hole, double corner) : this(area, hole.TopLeft, corner)
+        {
+            _end = hole.BottomRight;
+        }
+
+        public override int Layer => 1;
+        public Rect Hole => new Rect(_start, _end);
+        public override bool IsValid => Hole.Width >= 4 && Hole.Height >= 4;
+        public override Rect Bounds => Hole;
+
+        /// <summary>Seul le bord de la zone éclairée se saisit : on peut dessiner dedans et autour.</summary>
+        public override bool HitTest(Point p, double tol)
+        {
+            double limit = tol + 2;
+            var outer = Hole; outer.Inflate(limit, limit);
+            var inner = Hole; inner.Inflate(-limit, -limit);
+            return outer.Contains(p) && (inner.IsEmpty || !inner.Contains(p));
+        }
+
+        public override void Offset(Vector d)
+        {
+            _start += d;
+            _end += d;
+        }
+
+        public override void Update(Point p, bool shift)
+        {
+            _end = p;
+            if (!shift) return;
+            var d = p - _start;
+            double m = Math.Max(Math.Abs(d.X), Math.Abs(d.Y));
+            _end = new Point(_start.X + (d.X < 0 ? -m : m), _start.Y + (d.Y < 0 ? -m : m));
+        }
+
+        public override void Render(DrawingContext dc) => RenderGroup(dc, new[] { this });
+
+        public static void RenderGroup(DrawingContext dc, IReadOnlyList<SpotlightAnnotation> spots)
+        {
+            if (spots.Count == 0) return;
+            Geometry holes = null;
+            foreach (var s in spots)
+            {
+                var r = s.Hole;
+                double c = Math.Min(s._corner, Math.Min(r.Width, r.Height) / 2);
+                Geometry g = new RectangleGeometry(r, c, c);
+                holes = holes == null ? g : Geometry.Combine(holes, g, GeometryCombineMode.Union, null);
+            }
+            var veil = Geometry.Combine(new RectangleGeometry(spots[0]._area), holes, GeometryCombineMode.Exclude, null);
+            veil.Freeze();
+            dc.DrawGeometry(Veil, null, veil);
+        }
+    }
+
+    /// <summary>
+    /// Loupe-bulle : un détail agrandi trois fois dans une bulle, reliée par un trait à l'endroit d'origine.
+    /// La bulle montre aussi les flous, masques et dessins posés sur le détail : rien de masqué n'y réapparaît.
+    /// </summary>
+    public sealed class LoupeAnnotation : Annotation
+    {
+        public const double Zoom = 3;
+        readonly CaptureResult _cap;
+        readonly IReadOnlyList<Annotation> _world;
+        readonly double _radius;
+        Point _source, _center;
+        BitmapSource _crop;
+        Int32Rect _cropRect;
+        Point _cropFor = new Point(double.NaN, double.NaN);
+
+        /// <param name="world">Les éléments posés : ceux qui touchent le détail sont redessinés dans la bulle.</param>
+        public LoupeAnnotation(Color color, double thickness, CaptureResult cap, IReadOnlyList<Annotation> world, Point source, double radius)
+        {
+            Color = color;
+            Thickness = thickness;
+            _cap = cap;
+            _world = world;
+            _radius = radius;
+            _source = _center = source;
+        }
+
+        public LoupeAnnotation(Color color, double thickness, CaptureResult cap, IReadOnlyList<Annotation> world, Point source, Point center, double radius)
+            : this(color, thickness, cap, world, source, radius)
+        {
+            _center = center;
+        }
+
+        public override int Layer => 3;
+        public Point Source => _source;
+        public Point Center => _center;
+        public double Radius => _radius;
+        double SourceRadius => _radius / Zoom;
+
+        /// <summary>Pendant le tracé : on part du détail et on tire la bulle où on la veut.</summary>
+        public override void Update(Point p, bool shift) => _center = p;
+
+        /// <summary>Clic sans glisser : la bulle se place d'elle-même en diagonale, dans la zone si possible.</summary>
+        public void Settle(Rect area)
+        {
+            if ((_center - _source).Length >= _radius * 0.75) return;
+            double d = _radius * 1.35 + SourceRadius;
+            var dirs = new[] { new Vector(1, -1), new Vector(-1, -1), new Vector(1, 1), new Vector(-1, 1) };
+            foreach (var v in dirs)
+            {
+                var c = _source + v / v.Length * d;
+                if (area.Contains(new Rect(c.X - _radius, c.Y - _radius, 2 * _radius, 2 * _radius))) { _center = c; return; }
+            }
+            var first = _source + dirs[0] / dirs[0].Length * d;
+            _center = new Point(
+                Math.Clamp(first.X, area.Left + _radius, Math.Max(area.Left + _radius, area.Right - _radius)),
+                Math.Clamp(first.Y, area.Top + _radius, Math.Max(area.Top + _radius, area.Bottom - _radius)));
+        }
+
+        public override Rect Bounds
+        {
+            get
+            {
+                var r = new Rect(_center.X - _radius, _center.Y - _radius, 2 * _radius, 2 * _radius);
+                r.Union(new Rect(_source.X - SourceRadius, _source.Y - SourceRadius, 2 * SourceRadius, 2 * SourceRadius));
+                r.Inflate(Thickness, Thickness);
+                return r;
+            }
+        }
+
+        /// <summary>1 : la bulle, 2 : le détail, 3 : le trait qui les relie, 0 : rien.</summary>
+        int PartAt(Point p, double tol)
+        {
+            double w = Thickness / 2 + tol;
+            if ((p - _center).Length <= _radius + w) return 1;
+            if ((p - _source).Length <= SourceRadius + w) return 2;
+            var link = Link();
+            if (link is (Point a, Point b) && DistToSegment(p, a, b) <= w) return 3;
+            return 0;
+        }
+
+        public override bool HitTest(Point p, double tol) => PartAt(p, tol) != 0;
+
+        /// <summary>Glisser la bulle la déplace seule, glisser le détail change ce qui est agrandi, le trait déplace tout.</summary>
+        public override Action<Vector> MoverAt(Point p, double tol) => PartAt(p, tol) switch
+        {
+            1 => d => _center += d,
+            2 => d => _source += d,
+            _ => Offset
+        };
+
+        public override void Offset(Vector d)
+        {
+            _source += d;
+            _center += d;
+        }
+
+        (Point, Point)? Link()
+        {
+            var v = _center - _source;
+            double len = v.Length;
+            if (len <= _radius + SourceRadius + 1) return null;
+            v /= len;
+            return (_source + v * SourceRadius, _center - v * _radius);
+        }
+
+        Rect SourceRect
+        {
+            get
+            {
+                double r = SourceRadius + 2;
+                return new Rect(_source.X - r, _source.Y - r, 2 * r, 2 * r);
+            }
+        }
+
+        void EnsureCrop()
+        {
+            if (_cropFor == _source) return;
+            _cropFor = _source;
+            var r = SourceRect;
+            r.Intersect(_cap.Bounds);
+            _crop = null;
+            if (r.IsEmpty) return;
+            int x = (int)Math.Floor(r.X), y = (int)Math.Floor(r.Y);
+            int w = Math.Min(_cap.Width - x, (int)Math.Ceiling(r.Right) - x), h = Math.Min(_cap.Height - y, (int)Math.Ceiling(r.Bottom) - y);
+            if (w < 1 || h < 1) return;
+            _cropRect = new Int32Rect(x, y, w, h);
+            var crop = new CroppedBitmap(_cap.Image, _cropRect);
+            crop.Freeze();
+            _crop = crop;
+        }
+
+        public override void Render(DrawingContext dc)
+        {
+            double w = Math.Max(1.5, Thickness);
+            var ring = MakePen(w);
+            var halo = new Pen(Theme.Frozen(IsLight(Color) ? Color.FromArgb(150, 0, 0, 0) : Color.FromArgb(210, 255, 255, 255)), w + 2 * Math.Max(1, w * 0.4));
+            halo.Freeze();
+
+            // Le trait et le cercle du détail
+            if (Link() is (Point a, Point b))
+            {
+                dc.DrawLine(halo, a, b);
+                dc.DrawLine(ring, a, b);
+            }
+            dc.DrawEllipse(null, halo, _source, SourceRadius, SourceRadius);
+            dc.DrawEllipse(null, ring, _source, SourceRadius, SourceRadius);
+
+            // Ombre légère sous la bulle
+            dc.DrawEllipse(Theme.Frozen(Color.FromArgb(45, 0, 0, 0)), null, new Point(_center.X, _center.Y + Math.Max(1.5, _radius * 0.025)), _radius + w, _radius + w);
+
+            // Le détail agrandi, avec les flous et dessins qui le touchent
+            dc.PushClip(new EllipseGeometry(_center, _radius, _radius));
+            dc.DrawEllipse(Brushes.White, null, _center, _radius, _radius);
+            var m = Matrix.Identity;
+            m.Translate(-_source.X, -_source.Y);
+            m.Scale(Zoom, Zoom);
+            m.Translate(_center.X, _center.Y);
+            dc.PushTransform(new MatrixTransform(m));
+            EnsureCrop();
+            if (_crop != null) dc.DrawImage(_crop, new Rect(_cropRect.X, _cropRect.Y, _cropRect.Width, _cropRect.Height));
+            var src = SourceRect;
+            foreach (var x in AnnotationRenderer.InOrder(_world))
+                if ((x.Layer == 0 || x.Layer == 2) && x.Bounds.IntersectsWith(src)) x.Render(dc);
+            dc.Pop();
+            dc.Pop();
+
+            dc.DrawEllipse(null, halo, _center, _radius, _radius);
+            dc.DrawEllipse(null, ring, _center, _radius, _radius);
+        }
+    }
+
+    /// <summary>Dessine les éléments par couches : flous, projecteur, dessins, puis loupes au-dessus.</summary>
+    public static class AnnotationRenderer
+    {
+        public static IEnumerable<Annotation> InOrder(IEnumerable<Annotation> list) =>
+            list.Select((a, i) => (a, i)).OrderBy(t => t.a.Layer).ThenBy(t => t.i).Select(t => t.a);
+
+        public static void RenderAll(DrawingContext dc, IEnumerable<Annotation> list, Annotation current = null)
+        {
+            var all = (current == null ? list : list.Append(current)).ToList();
+            bool veilDone = false;
+            foreach (var a in InOrder(all))
+            {
+                if (a is SpotlightAnnotation)
+                {
+                    if (veilDone) continue;
+                    veilDone = true;
+                    SpotlightAnnotation.RenderGroup(dc, all.OfType<SpotlightAnnotation>().Where(s => s.IsValid).ToList());
+                    continue;
+                }
+                a.Render(dc);
+            }
         }
     }
 }
