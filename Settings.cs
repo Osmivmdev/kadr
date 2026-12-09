@@ -82,6 +82,10 @@ namespace Kadr
         public bool FirstRunDone { get; set; }
         /// <summary>Au survol, la fenêtre sous la souris est proposée (un clic la capture).</summary>
         public bool AutoDetectWindows { get; set; } = true;
+        /// <summary>Trait autour de la zone choisie ; sans lui, seules les poignées restent visibles.</summary>
+        public bool ShowSelectionBorder { get; set; } = true;
+        /// <summary>Après un enregistrement : "edit" (montage), "save" (enregistrer) ou "copy" (copier sans enregistrer).</summary>
+        public string AfterRecording { get; set; } = "edit";
         /// <summary>Couleurs choisies à la roue, au code ou à la pipette (les plus récentes d'abord).</summary>
         public List<string> CustomColors { get; set; } = new List<string>();
 
@@ -163,6 +167,7 @@ namespace Kadr
             if (string.IsNullOrWhiteSpace(Accent)) Accent = "kadr";
             VideoFps = VideoFps >= 50 ? 60 : 30;
             GifFps = Math.Clamp(GifFps, 5, 30);
+            if (AfterRecording != "save" && AfterRecording != "copy") AfterRecording = "edit";
         }
 
         public static AppSettings Load()

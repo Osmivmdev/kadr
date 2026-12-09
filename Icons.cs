@@ -63,6 +63,7 @@ namespace Kadr
         public const string Window = "M3,4 H17 V16 H3 Z M3,7 H17";
         public const string Timer = "M10,5 A6,6 0 1 0 10,17 A6,6 0 1 0 10,5 Z M10,8 V11 L12,12 M8,2.5 H12";
         public const string Record = "M10,5 A5,5 0 1 0 10,15 A5,5 0 1 0 10,5 Z";
+        public const string Play = "M7,4.8 L15.2,10 L7,15.2 Z";
         public const string Pause = "M7.5,4.5 V15.5 M12.5,4.5 V15.5";
 
         static string BuildGear(int teeth, double rOut, double rIn, double halfOut, double halfIn, double hole)

@@ -597,7 +597,7 @@ namespace KadrSetup
             bool startup = o.StartWithWindows || o.MakeDefault;
             using (var run = t.UserRoot.CreateSubKey(RunSubKey))
             {
-                if (startup) run.SetValue(RunValue, Quote(exe));
+                if (startup) run.SetValue(RunValue, Quote(exe) + " --background");
                 else if (run.GetValue(RunValue) is string v && v.IndexOf(o.Dir, NoCase) >= 0) run.DeleteValue(RunValue, false);
             }
 
@@ -777,7 +777,7 @@ namespace KadrSetup
             string exe = Path.Combine(dir, ExeName);
             // Installateur lancé en administrateur : Kadr doit quand même démarrer en simple utilisateur.
             if (Native.IsElevated) Process.Start(new ProcessStartInfo("explorer.exe", Quote(exe)) { UseShellExecute = true });
-            else Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = dir });
+            else Process.Start(new ProcessStartInfo(exe, "--background") { UseShellExecute = true, WorkingDirectory = dir });
         }
 
         public static List<string> ReadManifest(string dir)

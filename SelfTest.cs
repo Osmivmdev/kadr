@@ -136,6 +136,7 @@ namespace Kadr
                 TestStitcher(outDir);
                 TestGif(outDir);
                 TestMp4(outDir);
+                TestClips(cap, outDir);
                 TestThemesAndScreens(cap, outDir);
             }
             catch (Exception ex)
@@ -639,19 +640,134 @@ namespace Kadr
 
         internal static async Task<(TimeSpan, int, int, Color, Color, Color)> ProbeMp4(string path)
         {
-            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
-            var props = await file.Properties.GetVideoPropertiesAsync();
-            var clip = await Windows.Media.Editing.MediaClip.CreateFromFileAsync(file);
-            var comp = new Windows.Media.Editing.MediaComposition();
-            comp.Clips.Add(clip);
-            var thumb = await comp.GetThumbnailAsync(TimeSpan.FromMilliseconds(300), 160, 90, Windows.Media.Editing.VideoFramePrecision.NearestFrame);
-            var dec = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(thumb);
-            var data = await dec.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
-                new Windows.Graphics.Imaging.BitmapTransform(), Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation, Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
-            var px = data.DetachPixelData();
-            int w = (int)dec.PixelWidth, h = (int)dec.PixelHeight;
-            Color At(int x, int y) { int i = (y * w + x) * 4; return Color.FromRgb(px[i + 2], px[i + 1], px[i]); }
-            return (props.Duration, (int)props.Width, (int)props.Height, At(w - 8, h / 6), At(w - 8, h * 5 / 6), At(w / 30, h / 20));
+            return await Task.Run(() =>
+            {
+                using var video = new VideoReader(path);
+                var px = video.FrameAt(TimeSpan.FromMilliseconds(300));
+                int w = video.Width, h = video.Height;
+                Color At(int x, int y) { int i = (y * w + x) * 4; return Color.FromRgb(px[i + 2], px[i + 1], px[i]); }
+                return (video.Duration, w, h, At(w - 8, h / 6), At(w - 8, h * 5 / 6), At(w / 30, h / 20));
+            });
+        }
+
+        // ------------------------------------------------------------------ montage des enregistrements
+
+        static void TestClips(CaptureResult cap, string outDir)
+        {
+            Section("11b. Montage : couper, copier sans enregistrer, supprimer ; cadre de la zone");
+            try
+            {
+                // GIF : garder [0,5 s ; 1,5 s[ du GIF d'essai (une image toutes les 66 ms)
+                string gifSrc = Path.Combine(outDir, "11-test.gif");
+                var gifClip = RecordedClip.FromFile(gifSrc, 15);
+                Check(gifClip.Width == 320 && gifClip.Height == 200 && gifClip.Preview.Count == 24 && Math.Abs(gifClip.DurationMs - 2084) <= 20,
+                      $"GIF relu image par image : {gifClip.Preview.Count} images, {gifClip.DurationMs} ms");
+                string gifCut = Path.Combine(outDir, "11b-extrait.gif");
+                GifReader.Trim(gifSrc, gifCut, 500, 1500);
+                using (var r = new GifReader(gifCut))
+                {
+                    var frames = r.Frames().ToList();
+                    var first = frames[0].Bgra;
+                    var expect = GifFrame(320, 200, 7); // image affichée à 0,5 s
+                    int diff = 0;
+                    for (int i = 0; i < first.Length; i += 4) if (first[i] != expect[i] || first[i + 1] != expect[i + 1] || first[i + 2] != expect[i + 2]) diff++;
+                    var last = frames[^1].Bgra;
+                    var expectLast = GifFrame(320, 200, 22);
+                    int diffLast = 0;
+                    for (int i = 0; i < last.Length; i += 4) if (last[i] != expectLast[i] || last[i + 1] != expectLast[i + 1] || last[i + 2] != expectLast[i + 2]) diffLast++;
+                    _report.AppendLine($"      extrait GIF : {frames.Count} images, {r.DurationMs} ms");
+                    Check(frames.Count == 16 && Math.Abs(r.DurationMs - 1000) <= 20 && diff == 0 && diffLast == 0,
+                          "GIF coupé : 1 s gardée, de l'image affichée à 0,5 s jusqu'à la dernière avant 1,5 s, pixels exacts");
+                }
+
+                // Vidéo : garder [0,3 s ; 1,1 s[ du MP4 d'essai (le carré blanc avance de 10 px par image)
+                string mp4Src = Path.Combine(outDir, "12-test.mp4");
+                var videoClip = RecordedClip.FromFile(mp4Src, 30);
+                Check(videoClip.Width == 640 && videoClip.Height == 360 && videoClip.Preview.Count >= 44, $"vidéo relue image par image : {videoClip.Preview.Count} images");
+                string mp4Cut = Path.Combine(outDir, "12b-extrait.mp4");
+                var sw = Stopwatch.StartNew();
+                Wait(ClipActions.TrimVideoAsync(videoClip, 300, 1100, mp4Cut));
+                using (var v = new VideoReader(mp4Cut))
+                {
+                    var f = v.FrameAt(TimeSpan.Zero);
+                    Color At(int x, int y) { int i = (y * v.Width + x) * 4; return Color.FromRgb(f[i + 2], f[i + 1], f[i]); }
+                    var inBlock = At(120, 170); var before = At(60, 170);
+                    _report.AppendLine($"      extrait vidéo : {v.Duration.TotalSeconds:0.00} s en {sw.ElapsedMilliseconds} ms ; à 0 s, x=120 ≈ RVB({inBlock.R},{inBlock.G},{inBlock.B}), x=60 ≈ RVB({before.R},{before.G},{before.B})");
+                    Check(v.Width == 640 && v.Height == 360 && Math.Abs(v.Duration.TotalSeconds - 0.8) < 0.07, "vidéo coupée : 0,8 s gardée, mêmes dimensions");
+                    Check(inBlock.R > 200 && inBlock.G > 200 && inBlock.B > 200 && before.R > 150 && before.G < 110,
+                          "la vidéo coupée commence bien à 0,3 s (le carré blanc est déjà à x = 90–150)");
+                }
+
+                // Enregistrer un extrait : rangé dans le dossier des vidéos, le fichier temporaire disparaît
+                Directory.CreateDirectory(ClipActions.TempDir);
+                string temp = Path.Combine(ClipActions.TempDir, "Kadr_essai.gif");
+                File.Copy(gifSrc, temp, true);
+                var toSave = RecordedClip.FromFile(temp, 15);
+                string saved = Wait(ClipActions.SaveAsync(toSave, 500, 1500));
+                Check(saved != null && File.Exists(saved) && Path.GetDirectoryName(saved) == Paths.RecordDir && !File.Exists(temp),
+                      "Enregistrer : l'extrait arrive dans le dossier des vidéos, l'enregistrement temporaire est retiré");
+                // Copier sans enregistrer : l'extrait est préparé hors du dossier des vidéos (le presse-papiers n'est pas touché ici)
+                File.Copy(gifSrc, temp, true);
+                var toCopy = RecordedClip.FromFile(temp, 15);
+                string copyDest = ClipActions.Unique(ClipActions.TempDir, "Kadr_essai_extrait", ".gif");
+                Wait(ClipActions.ExportAsync(toCopy, 0, 1000, copyDest, move: false));
+                Check(File.Exists(copyDest) && File.Exists(temp) && !copyDest.StartsWith(Paths.RecordDir), "Copier : l'extrait reste hors du dossier des vidéos");
+                // Supprimer : rien n'est gardé
+                ClipActions.Delete(toCopy);
+                Check(!File.Exists(temp), "Supprimer : l'enregistrement disparaît");
+
+                // Aperçu : la mémoire reste bornée même pour un très long enregistrement
+                var collector = new PreviewCollector();
+                collector.Size(1920, 1080);
+                var big = new byte[1920 * 1080 * 4];
+                for (int i = 0; i < 3000; i++) collector.Add(big, i * 16);
+                var kept = collector.Result();
+                long bytes = kept.Sum(k => (long)k.Image.PixelWidth * k.Image.PixelHeight * 4);
+                Check(kept.Count >= 60 && bytes <= 170L << 20 && kept.Zip(kept.Skip(1), (a, b) => a.Time < b.Time).All(x => x),
+                      $"aperçu d'un enregistrement de 48 s en 1080p : {kept.Count} images, {bytes >> 20} Mo");
+
+                // Fenêtre de montage
+                var w = ClipWindow.TestCreate(gifClip);
+                w.TestBar.SetRange(500, 1500);
+                w.TestBar.Position = 900;
+                Check(w.TestRangeText.Contains("1,0 s") && w.TestRangeText.Contains("2,1 s"), "montage : « " + w.TestRangeText + " »");
+                RenderFrame(w, 900, 690, Path.Combine(outDir, "18-montage-gif.png"));
+                w.TestDiscard();
+                var wv = ClipWindow.TestCreate(videoClip);
+                wv.TestBar.SetRange(300, 1100);
+                wv.TestBar.Position = 600;
+                RenderFrame(wv, 900, 690, Path.Combine(outDir, "18b-montage-video.png"));
+                wv.TestDiscard();
+                Check(File.Exists(Path.Combine(outDir, "18-montage-gif.png")), "écrans du montage enregistrés");
+
+                // Cadre de la zone désactivé : plus de trait, les poignées restent
+                var with = new OverlayView(cap, new AppSettings { ShowSelectionBorder = true }, CaptureMode.Region);
+                with.TestSetSelection(new Rect(150, 110, 1100, 640));
+                var without = new OverlayView(cap, new AppSettings { ShowSelectionBorder = false }, CaptureMode.Region);
+                without.TestSetSelection(new Rect(150, 110, 1100, 640));
+                var a = RenderPixels(with, cap.Width, cap.Height);
+                var b = RenderPixels(without, cap.Width, cap.Height);
+                Color Px(byte[] p, int x, int y) { int i = (y * cap.Width + x) * 4; return Color.FromRgb(p[i + 2], p[i + 1], p[i]); }
+                var lineWith = Px(a, 400, 110); var lineWithout = Px(b, 400, 110);
+                var handle = Px(b, 150 + 550, 110); // poignée au milieu du bord du haut
+                Check(lineWith != lineWithout && Math.Abs(handle.R - 255) + Math.Abs(handle.G - 255) + Math.Abs(handle.B - 255) < 60,
+                      $"sans le trait : le bord n'est plus tracé (RVB {lineWith.R},{lineWith.G},{lineWith.B} → {lineWithout.R},{lineWithout.G},{lineWithout.B}), les poignées restent");
+                Render(without, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "1b-zone-sans-trait.png"), new Int32Rect(100, 60, 1300, 760));
+            }
+            catch (Exception ex) { Check(false, "montage : " + ex); }
+        }
+
+        static byte[] RenderPixels(FrameworkElement el, int w, int h)
+        {
+            el.Measure(new Size(w, h));
+            el.Arrange(new Rect(0, 0, w, h));
+            el.UpdateLayout();
+            if (el is OverlayView ov) { ov.SetScale(1.0); el.UpdateLayout(); }
+            var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(el);
+            var px = new byte[w * h * 4];
+            rtb.CopyPixels(px, w * 4, 0);
+            return px;
         }
 
         // ------------------------------------------------------------------ thèmes et écrans

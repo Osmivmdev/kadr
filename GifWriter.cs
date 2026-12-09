@@ -153,7 +153,9 @@ namespace Kadr
 
         void Write(Pending p, long nextTime)
         {
-            int delay = (int)Math.Max(2, Math.Round((nextTime - p.Time) / 10.0));
+            // Délais en centièmes de seconde, arrondis de façon cumulée : la durée totale ne dérive pas
+            // (66 ms par image donnent 70, 60, 70… et non 70 à chaque fois).
+            int delay = (int)Math.Max(2, Math.Round(nextTime / 10.0) - Math.Round(p.Time / 10.0));
             var w = new BinaryWriter(_out);
             // Extension de contrôle : ne pas effacer (1), délai, transparence
             w.Write(new byte[] { 0x21, 0xF9, 0x04 });
@@ -177,7 +179,8 @@ namespace Kadr
         /// <summary>Termine le fichier ; la dernière image reste affichée jusqu'à endTimeMs.</summary>
         public void Finish(long endTimeMs)
         {
-            if (_pending != null) Write(_pending, Math.Max(endTimeMs, _pending.Time + 100));
+            // Au moins 2 centièmes : en dessous, les navigateurs affichent l'image 100 ms
+            if (_pending != null) Write(_pending, Math.Max(endTimeMs, _pending.Time + 20));
             _pending = null;
             _out.WriteByte(0x3B);
             _out.Flush();

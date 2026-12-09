@@ -1,6 +1,6 @@
 ﻿<#
   Fabrique dist\Kadr-Setup-<version>.exe :
-    1. publie Kadr en version autonome (aucun .NET à installer chez l'utilisateur) ;
+    1. publie Kadr pour le .NET 10 de Microsoft (l'installateur l'installe s'il manque) : quelques Mo ;
     2. compresse le tout en un paquet zip ;
     3. compile l'installateur (.NET Framework 4.8, déjà présent dans Windows 10 et 11) ;
     4. colle le paquet à la fin de l'installateur ;
@@ -25,8 +25,8 @@ $dist = Join-Path $root 'dist'
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $work, $dist | Out-Null
 
-Write-Host "1/4  Publication de Kadr $version (autonome, Windows x64)..."
-dotnet publish (Join-Path $root 'Kadr.csproj') -c Release -r win-x64 --self-contained true `
+Write-Host "1/4  Publication de Kadr $version (pour .NET 10, Windows x64)..."
+dotnet publish (Join-Path $root 'Kadr.csproj') -c Release -r win-x64 --self-contained false `
     -p:PublishReadyToRun=true -o "$work\app" --nologo -v quiet
 if ($LASTEXITCODE) { throw "La publication de Kadr a échoué." }
 

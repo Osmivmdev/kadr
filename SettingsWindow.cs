@@ -357,9 +357,14 @@ namespace Kadr
         {
             Add(Ui.Group(
                 Ui.Row("Sélection automatique des fenêtres", "Au survol, la fenêtre sous la souris est proposée ; un clic la capture. Touche W dans l'écran de capture.",
-                       Ui.Switch(_s.AutoDetectWindows, on => { _s.AutoDetectWindows = on; Changed(); }))));
+                       Ui.Switch(_s.AutoDetectWindows, on => { _s.AutoDetectWindows = on; Changed(); })),
+                Ui.Row("Trait autour de la zone", "Désactivé, la zone reste marquée par ses poignées (les points aux coins et au milieu des bords).",
+                       Ui.Switch(_s.ShowSelectionBorder, on => { _s.ShowSelectionBorder = on; Changed(); }))));
             Add(Ui.Caption("Vidéo et GIF"));
             Add(Ui.Group(
+                Ui.Row("Après un enregistrement", "Le montage permet de ne garder qu'un extrait, de copier sans enregistrer, ou de tout supprimer.",
+                       Ui.Combo(new[] { ("edit", "Ouvrir le montage"), ("save", "Enregistrer directement"), ("copy", "Copier sans enregistrer") },
+                                _s.AfterRecording, v => { _s.AfterRecording = v; Changed(); }, 220)),
                 Ui.Row("Vidéo : images par seconde", "60 est plus fluide, 30 donne des fichiers plus légers.",
                        Ui.Segmented(new[] { "30", "60" }, _s.VideoFps >= 50 ? 1 : 0, i => { _s.VideoFps = i == 1 ? 60 : 30; Changed(); })),
                 Ui.Row("GIF : images par seconde", "Un GIF reste léger à 10 ou 15 images par seconde.",

@@ -12,6 +12,61 @@ namespace KadrSetup
     /// <summary>Appels Windows : raccourcis, choix de dossier, cadre de fenêtre, droits administrateur.</summary>
     static class Native
     {
+        // ---------- Signature des fichiers téléchargés
+
+        /// <summary>Signature Authenticode valide (chaîne de confiance de Windows), sans interface ni accès réseau.</summary>
+        public static bool VerifyAuthenticode(string path)
+        {
+            var file = new WinTrustFileInfo { cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustFileInfo)), pcwszFilePath = path };
+            IntPtr pFile = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WinTrustFileInfo)));
+            try
+            {
+                Marshal.StructureToPtr(file, pFile, false);
+                var data = new WinTrustData
+                {
+                    cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustData)),
+                    dwUIChoice = 2,            // WTD_UI_NONE
+                    fdwRevocationChecks = 0,   // WTD_REVOKE_NONE
+                    dwUnionChoice = 1,         // WTD_CHOICE_FILE
+                    pFile = pFile,
+                    dwStateAction = 0,         // WTD_STATEACTION_IGNORE
+                    dwProvFlags = 0x1000,      // WTD_CACHE_ONLY_URL_RETRIEVAL
+                };
+                var action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
+                return WinVerifyTrust(new IntPtr(-1), ref action, ref data) == 0;
+            }
+            finally
+            {
+                Marshal.DestroyStructure(pFile, typeof(WinTrustFileInfo));
+                Marshal.FreeHGlobal(pFile);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct WinTrustFileInfo
+        {
+            public uint cbStruct;
+            [MarshalAs(UnmanagedType.LPWStr)] public string pcwszFilePath;
+            public IntPtr hFile;
+            public IntPtr pgKnownSubject;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct WinTrustData
+        {
+            public uint cbStruct;
+            public IntPtr pPolicyCallbackData, pSIPClientData;
+            public uint dwUIChoice, fdwRevocationChecks, dwUnionChoice;
+            public IntPtr pFile;
+            public uint dwStateAction;
+            public IntPtr hWVTStateData, pwszURLReference;
+            public uint dwProvFlags, dwUIContext;
+            public IntPtr pSignatureSettings;
+        }
+
+        [DllImport("wintrust.dll", CharSet = CharSet.Unicode)]
+        static extern int WinVerifyTrust(IntPtr hwnd, ref Guid action, ref WinTrustData data);
+
         // ---------- Droits
 
         /// <summary>Vrai si le processus tourne avec les droits administrateur (jeton élevé).</summary>

@@ -48,7 +48,7 @@ namespace KadrSetup
 
         List<SetupPage> _flow = new List<SetupPage>();
         SetupPage _page;
-        bool _busy, _dirValid, _needsAdmin, _customized;
+        bool _busy, _dirValid, _needsAdmin, _customized, _needsRuntime;
         string _dir, _installedDir, _themeMode = "auto", _accent = "kadr";
 
         public MainWindow(SetupMode mode, Target target, Payload payload, string uninstallDir = null, bool uninstallAllUsers = false)
@@ -96,6 +96,7 @@ namespace KadrSetup
                 BuildSwatches();
                 SyncStartup();
 
+                _needsRuntime = !Runtime.IsInstalled;
                 _conflict = Engine.FindConflictingApp();
                 if (_conflict != null)
                 {
@@ -143,10 +144,17 @@ namespace KadrSetup
 
         void FillWelcome()
         {
+            if (_needsRuntime)
+            {
+                RuntimeText.Text = $"Kadr s'appuie sur {Runtime.Name}, le composant de Microsoft pour les applis Windows modernes, "
+                                 + "absent de ce PC. L'installateur le télécharge chez Microsoft (environ 60 Mo, une seule fois), "
+                                 + "vérifie sa signature puis l'installe : Windows demandera les droits administrateur.";
+                RuntimeBanner.Visibility = Visibility.Visible;
+            }
             if (_existing == null)
             {
                 WelcomeTitle.Text = "Bienvenue dans l'installation de Kadr";
-                WelcomeLead.Text = "Capture d'écran style Lightshot, en mieux. Quelques secondes suffisent, rien n'est téléchargé.";
+                WelcomeLead.Text = _needsRuntime ? "Capture d'écran style Lightshot, en mieux." : "Capture d'écran style Lightshot, en mieux. Quelques secondes suffisent, rien n'est téléchargé.";
                 if (_runningCopies.Count > 0)
                 {
                     UpgradeBanner.Style = (Style)FindResource("WarnBanner");
@@ -567,6 +575,9 @@ namespace KadrSetup
             _busy = true;
             try
             {
+                if (_needsRuntime && _target.IsReal && !Runtime.IsInstalled) await InstallRuntime();
+                ProgressTitle.Text = _existing == null ? "Installation de Kadr…" : _versionOrder < 0 ? "Mise à jour de Kadr…" : "Réinstallation de Kadr…";
+                ProgressLead.Text = "Quelques secondes suffisent.";
                 var result = await Task.Run(() => Engine.Install(o, _target, _payload, Report, App.ExePath, ChildMode.Auto));
                 _installedDir = o.Dir;
                 var removed = new List<(Competitor App, bool Ok)>();
@@ -586,6 +597,44 @@ namespace KadrSetup
                 ShowError("L'installation n'a pas abouti", ex);
             }
             finally { _busy = false; }
+        }
+
+        /// <summary>Télécharge .NET 10 chez Microsoft, vérifie la signature, l'installe (droits administrateur).</summary>
+        async Task InstallRuntime()
+        {
+            ProgressTitle.Text = "Téléchargement de .NET 10…";
+            ProgressLead.Text = "Le composant de Microsoft dont Kadr a besoin, environ 60 Mo.";
+            SetProgress(new ProgressInfo(0, "Connexion à Microsoft…"));
+            string installer;
+            try
+            {
+                installer = await Task.Run(() => Runtime.Download((done, total) =>
+                    Report(new ProgressInfo((double)done / total, $"{Engine.FormatSize(done)} sur {Engine.FormatSize(total)}")), System.Threading.CancellationToken.None));
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Téléchargement du runtime : " + ex);
+                throw new SetupException($"Téléchargement de {Runtime.Name} impossible ({ex.Message}). Vérifiez la connexion à Internet et relancez l'installation, "
+                                       + "ou installez-le depuis dotnet.microsoft.com puis relancez l'installation de Kadr.");
+            }
+            if (!Runtime.IsSignedByMicrosoft(installer))
+            {
+                Engine.TryDelete(installer);
+                throw new SetupException("Le fichier téléchargé ne porte pas la signature de Microsoft : il n'a pas été lancé. Relancez l'installation plus tard.");
+            }
+            ProgressTitle.Text = "Installation de .NET 10…";
+            ProgressLead.Text = "Acceptez la demande de Windows : l'installation de Microsoft se fait ensuite toute seule.";
+            SetProgress(new ProgressInfo(-1, Runtime.Name));
+            int code;
+            try { code = await Task.Run(() => Runtime.Install(installer, quiet: true)); }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                throw new SetupException($"{Runtime.Name} n'a pas été installé : la demande de droits administrateur a été refusée. Kadr en a besoin pour fonctionner.");
+            }
+            finally { Engine.TryDelete(installer); }
+            if (!Runtime.Succeeded(code) || !Runtime.IsInstalled)
+                throw new SetupException($"L'installation de {Runtime.Name} n'a pas abouti (code {code}).");
+            _needsRuntime = false;
         }
 
         async Task RunUninstall()
@@ -710,6 +759,14 @@ namespace KadrSetup
         {
             ProgressTitle.Text = "Installation de Kadr…";
             SetProgress(new ProgressInfo(fraction, text));
+            ShowPage(SetupPage.Progress);
+        }
+
+        internal void PreviewRuntimeDownload(double fraction)
+        {
+            ProgressTitle.Text = "Téléchargement de .NET 10…";
+            ProgressLead.Text = "Le composant de Microsoft dont Kadr a besoin, environ 60 Mo.";
+            SetProgress(new ProgressInfo(fraction, $"{Engine.FormatSize((long)(Runtime.ApproxSize * fraction))} sur {Engine.FormatSize(Runtime.ApproxSize)}"));
             ShowPage(SetupPage.Progress);
         }
 

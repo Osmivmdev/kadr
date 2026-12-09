@@ -57,13 +57,15 @@ namespace Kadr
             if (v.Selection is Rect sel && sel.Width > 0 && sel.Height > 0)
             {
                 dc.DrawGeometry(Dim, null, Hole(W, H, sel));
-                dc.DrawRectangle(null, _border1, new Rect(sel.X + 0.5, sel.Y + 0.5, Math.Max(0, sel.Width - 1), Math.Max(0, sel.Height - 1)));
+                if (v.ShowBorder)
+                    dc.DrawRectangle(null, _border1, new Rect(sel.X + 0.5, sel.Y + 0.5, Math.Max(0, sel.Width - 1), Math.Max(0, sel.Height - 1)));
             }
             else if (v.Hover is Int32Rect hr && !v.IsDragging)
             {
                 var r = new Rect(hr.X, hr.Y, hr.Width, hr.Height);
                 dc.DrawGeometry(Dim, null, Hole(W, H, r));
-                dc.DrawRectangle(null, _border2, new Rect(r.X + 1, r.Y + 1, Math.Max(0, r.Width - 2), Math.Max(0, r.Height - 2)));
+                if (v.ShowBorder)
+                    dc.DrawRectangle(null, _border2, new Rect(r.X + 1, r.Y + 1, Math.Max(0, r.Width - 2), Math.Max(0, r.Height - 2)));
             }
             else
             {

@@ -67,6 +67,8 @@ namespace Kadr
         readonly GlassPanel _toolBar, _actionBar, _palette, _recipeMenu, _startBar;
         public CaptureMode Mode { get; private set; }
         public bool AutoWindows => _settings.AutoDetectWindows;
+        /// <summary>Trait autour de la zone (option) : sans lui, seules les poignées la marquent.</summary>
+        public bool ShowBorder => _settings.ShowSelectionBorder;
         readonly Dictionary<CaptureMode, Button> _modeButtons = new Dictionary<CaptureMode, Button>();
         Button _autoWinButton;
         Int32Rect _startMonitor;

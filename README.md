@@ -18,25 +18,29 @@ Kadr ne se connecte jamais à Internet : captures, texte lu et réglages restent
 - **Couleurs libres** : pastilles, roue des couleurs, code hexadécimal, pipette (I) et dernières couleurs.
 - **Masquage automatique des infos sensibles** : e-mails, téléphones, mots de passe, clés d'API, cartes bancaires, IBAN, n° de sécu, adresses IP… pixellisés avant la copie, au pixel près.
 - **Capture avec défilement** : une page ou une conversation entière en une seule image.
-- **Vidéo MP4 et GIF** d'une zone de l'écran.
+- **Vidéo MP4 et GIF** d'une zone de l'écran, avec un **montage** à la fin : ne garder qu'un extrait (deux poignées, ou « 3 s · 5 s · 10 s »), **copier sans enregistrer**, enregistrer, ou supprimer.
 - **Texte de l'image** (OCR local), **épingles** toujours au premier plan, **historique** des captures avec recherche dans le texte.
 - **Recettes** : des actions enchaînées après la capture (masquer, embellir style Mac, copier, enregistrer, lire le texte, épingler).
 - **Interface style macOS** : Mica, verre dépoli, thème clair ou sombre, couleur d'accent au choix ou celle de Windows.
-- **Impr. écran et Win+Maj+S réservées à Kadr**, raccourcis modifiables, Réglages accessibles partout (Ctrl+Alt+P).
+- **Impr. écran et Win+Maj+S réservées à Kadr**, raccourcis modifiables. **Réglages sans faire de capture** : rouvrez Kadr depuis le menu Démarrer, ou Ctrl+Alt+P.
+- **Zone sans trait** si on préfère : seules ses poignées la marquent (Réglages > Capture et vidéo).
 
-| Masquage automatique | Couleurs et pipette |
+| Montage d'un enregistrement | Masquage automatique |
 | --- | --- |
-| ![Infos sensibles masquées dans une conversation](docs/masquage-messages.png) | ![Roue des couleurs, code hexa et pipette](docs/couleurs.png) |
+| ![Garder un extrait, copier sans enregistrer ou supprimer](docs/montage.png) | ![Infos sensibles masquées dans une conversation](docs/masquage-messages.png) |
 
-| Réglages | Installateur |
+| Couleurs et pipette | Réglages |
 | --- | --- |
-| ![Réglages de confidentialité](docs/reglages-confidentialite.png) | ![Assistant d'installation](docs/installateur.png) |
+| ![Roue des couleurs, code hexa et pipette](docs/couleurs.png) | ![Réglages de confidentialité](docs/reglages-confidentialite.png) |
+
 
 L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
 ## Installer Kadr
 
-Téléchargez `Kadr-Setup-0.2.1.exe` dans les [Releases](../../releases/latest) et lancez-le. Il suffit de Windows 10 (version 2004 ou plus récente) ou de Windows 11 : l'installateur embarque tout ce qu'il faut.
+Téléchargez `Kadr-Setup-0.3.0.exe` (2 Mo) dans les [Releases](../../releases/latest) et lancez-le. Il faut Windows 10 (version 2004 ou plus récente) ou Windows 11.
+
+Kadr s'appuie sur **.NET 10 Desktop Runtime**, le composant de Microsoft pour les applis Windows modernes. S'il manque, l'installateur le télécharge chez Microsoft (environ 60 Mo, une seule fois), vérifie que le fichier porte bien la signature de Microsoft, puis l'installe (Windows demande les droits administrateur). Kadr lui-même ne se connecte jamais à Internet.
 
 - **Première installation** : Introduction, Destination, Réglages (Impr. écran, démarrage, Bureau, apparence et accent), Autres applis si besoin, Installation.
 - **Kadr déjà installé** : l'assistant le retrouve (entrée de Paramètres > Applications, dossier noté par la dernière installation, dossiers habituels, ou Kadr installé en train de tourner) et le **met à jour au même endroit** : pas de choix de dossier, jamais de seconde installation. Il affiche la version installée et la nouvelle, garde les réglages, et retire les fichiers devenus inutiles. « Personnaliser… » permet de revoir les réglages.
@@ -48,10 +52,10 @@ La désinstallation (Paramètres > Applications) ne retire que les fichiers pos�
 Pour un déploiement sans fenêtre :
 
 ```powershell
-.\Kadr-Setup-0.2.1.exe --quiet --launch
+.\Kadr-Setup-0.3.0.exe --quiet --launch
 ```
 
-Options : `--dir "D:\Outils\Kadr"`, `--no-default`, `--no-startup`, `--desktop`. Une mise à jour silencieuse garde l'apparence choisie dans Kadr. Le journal de l'installation est dans `%TEMP%\Kadr-Setup.log`.
+Options : `--dir "D:\Outils\Kadr"`, `--no-default`, `--no-startup`, `--desktop`, `--no-runtime` (ne pas installer .NET 10). Une mise à jour silencieuse garde l'apparence choisie dans Kadr. Le journal de l'installation est dans `%TEMP%\Kadr-Setup.log`.
 
 ## Lancer Kadr depuis le code
 
@@ -59,7 +63,7 @@ Il faut le SDK .NET 10.
 
 ```powershell
 dotnet build -c Release
-.\bin\Release\net10.0-windows10.0.19041.0\Kadr.exe
+.\bin\Release\net10.0-windows\Kadr.exe
 ```
 
 Pour refaire l'installateur (il sort dans `dist\`) :
@@ -79,7 +83,7 @@ Tous les raccourcis globaux se changent dans Réglages > Raccourcis.
 | Maj+Impr. écran | Écran entier (celui sous la souris) |
 | Ctrl+Alt+S | Capture avec défilement |
 | Ctrl+Alt+R / Ctrl+Alt+G | Enregistrer une vidéo / un GIF (de nouveau pour arrêter) |
-| Ctrl+Alt+P | Réglages |
+| Ctrl+Alt+P | Réglages (ou rouvrir Kadr depuis le menu Démarrer) |
 
 Dans l'écran de capture :
 
@@ -102,12 +106,27 @@ Dans l'écran de capture :
 | Ctrl+Z / Ctrl+Y | Annuler / rétablir |
 | Échap | Fermer |
 
+Dans le montage, après un enregistrement :
+
+| Touche | Effet |
+| --- | --- |
+| Espace | Lire ou mettre en pause l'extrait (en boucle) |
+| Glisser les poignées | Régler le début et la fin de l'extrait |
+| I / O | Début / fin de l'extrait à la tête de lecture |
+| ← / → | Image précédente / suivante |
+| Entrée ou Ctrl+S | Enregistrer l'extrait dans Vidéos\Kadr |
+| Ctrl+C | Copier l'extrait sans l'enregistrer |
+| Suppr | Supprimer l'enregistrement |
+| Échap | Fermer (l'enregistrement est gardé) |
+
 ## Comment ça marche
 
 - **Impr. écran et Win+Maj+S prioritaires** : un crochet clavier bas niveau, sur son propre fil, voit les touches avant les raccourcis des autres applis et avant Windows ; il les avale pour que personne d'autre ne les reçoive (une touche neutre empêche le menu Démarrer de s'ouvrir au relâchement de Win). Il est reposé quand une appli de capture démarre (elle a pu poser le sien devant).
 - **Masquage** : l'OCR de Windows lit l'image, puis des règles repèrent e-mails (et le « @ » d'une adresse coupée), clés (sk-…, ghp_…, AKIA…, préfixe_live_…), téléphones (06…, +33 (0)6…, +XX…), cartes (clé de Luhn), IBAN (clé 97), n° de sécu (clé 97), adresses IP, et la valeur qui suit un libellé (« Mot de passe : », « Tél. : », « Identifiant : »…), même dans la colonne voisine d'un tableau. Windows refuse de rendre une ligne qui contient un vrai numéro de carte : Kadr repère ces lignes de texte sautées et les relit par morceaux, en corrigeant les confusions O/0 et I/1. Chaque zone est ensuite recalée sur les pixels du texte : elle englobe les lettres qui dépassent et les chiffres que l'OCR a sautés, et s'arrête avant le mot voisin.
 - **Défilement** : la souris est placée au centre de la zone, Kadr envoie la molette, attend la fin du défilement doux, puis aligne chaque image sur la précédente (en-tête et pied fixes repérés, barre de défilement ignorée). Bouger la souris ou Échap arrête.
-- **Vidéo** : encodeur H.264 de Windows (matériel quand il existe). **GIF** : encodeur maison, palette exacte pour les interfaces, seules les zones qui changent sont réécrites. Le cadre et la barre de contrôle n'apparaissent pas dans l'enregistrement.
+- **Vidéo** : Media Foundation, l'encodeur H.264 de Windows (matériel quand il existe). **GIF** : encodeur maison, palette exacte pour les interfaces, seules les zones qui changent sont réécrites. Le cadre et la barre de contrôle n'apparaissent pas dans l'enregistrement. L'enregistrement va d'abord dans un dossier temporaire ; rien n'arrive dans Vidéos\Kadr sans « Enregistrer ».
+- **Montage** : pendant l'enregistrement, Kadr garde une version réduite de chaque image (mémoire bornée) pour l'aperçu et la frise. Couper un MP4 le décode puis le réencode avec Windows ; couper un GIF recompose chaque image et la réécrit, au pixel près.
+- **Taille** : Kadr utilise le .NET 10 de Microsoft déjà présent sur le PC. Les seules API Windows modernes utilisées (l'OCR) sont projetées directement dans Kadr.dll ; la vidéo passe par Media Foundation. Résultat : 5 fichiers, 4 Mo installés.
 
 ## Mesures sur le PC de développement
 
@@ -119,20 +138,21 @@ Deux écrans (2560×1440 + 1920×1080, soit 4480×1440 px).
 | Masquage d'une zone 1100×640 (OCR et relecture compris) | 90 à 130 ms |
 | Défilement réel d'une fenêtre de test | 37 images assemblées en 6,9 s, hauteur exacte |
 | Vidéo réelle de 3 s (640×400) | MP4 de 92 images, GIF de 46 images, relus |
-| Vidéo MP4 640×360, 45 images | encodée en 0,6 s |
-| Installateur | 72 Mo (Kadr autonome : 271 fichiers, 182 Mo installés) |
+| Vidéo MP4 640×360, 45 images | encodée en 0,5 s |
+| Couper 1 s d'une vidéo réelle de 3 s / d'un GIF | 0,23 s / 0,05 s |
+| Installateur | 1,9 Mo (Kadr : 5 fichiers, 4 Mo installés ; 72 Mo en 0.2.1) |
 
 ## Tests
 
 ```powershell
-.\bin\Release\net10.0-windows10.0.19041.0\Kadr.exe --selftest C:\chemin\vers\dossier
+.\bin\Release\net10.0-windows\Kadr.exe --selftest C:\chemin\vers\dossier
 ```
 
-L'autotest chronomètre une vraie capture puis la jette. Tout le reste se fait sur un bureau de démonstration : barre avant la capture, annotation, déplacement des éléments, roue des couleurs et pipette, export, OCR, masquage (règles, vraie facture et vraie conversation, couverture vérifiée au pixel près), recettes, assemblage du défilement au pixel près, GIF relu, MP4 relu (dimensions, durée, image à l'endroit), thèmes, raccourcis, réglages d'une v0.1, et les écrans en PNG. Il ne touche ni au presse-papiers, ni à vos images, ni à vos réglages.
+L'autotest chronomètre une vraie capture puis la jette. Tout le reste se fait sur un bureau de démonstration : barre avant la capture, annotation, déplacement des éléments, roue des couleurs et pipette, export, OCR, masquage (règles, vraie facture et vraie conversation, couverture vérifiée au pixel près), recettes, assemblage du défilement au pixel près, GIF relu, MP4 relu (dimensions, durée, image à l'endroit), montage (GIF et MP4 coupés et vérifiés image par image, enregistrer, copier, supprimer, mémoire de l'aperçu), zone sans trait, thèmes, raccourcis, réglages d'une v0.1, et les écrans en PNG. Il ne touche ni au presse-papiers, ni à vos images, ni à vos réglages.
 
-Essais sur le vrai écran : `--latency-test fichier.txt` (ouverture de l'écran de capture), `--scroll-test dossier` (une fenêtre de test défile quelques secondes, la souris est déplacée puis remise), `--window-test dossier` (photographie les Réglages et une notification), `--record-test dossier` (enregistre 3 s en MP4 puis en GIF et relit les fichiers).
+Essais sur le vrai écran : `--latency-test fichier.txt` (ouverture de l'écran de capture), `--scroll-test dossier` (une fenêtre de test défile quelques secondes, la souris est déplacée puis remise), `--window-test dossier` (photographie les Réglages et une notification), `--record-test dossier` (enregistre 3 s en MP4 puis en GIF, relit les fichiers et en garde une seconde).
 
-`Kadr-Setup.exe --selftest dossier` installe, met à jour (d'une 0.1.0, et sans entrée dans Paramètres > Applications), désinstalle et teste les applis concurrentes dans un bac à sable, vérifie que le Kadr installé réussit son propre autotest, puis enregistre les écrans de l'assistant.
+`Kadr-Setup.exe --selftest dossier` installe, met à jour (d'une 0.1.0, et sans entrée dans Paramètres > Applications), désinstalle et teste les applis concurrentes dans un bac à sable, vérifie que le Kadr installé réussit son propre autotest, vérifie la détection de .NET 10 et la vérification de signature de Microsoft, puis enregistre les écrans de l'assistant (dont celui d'un PC sans .NET 10).
 
 ## Organisation du code
 
@@ -146,10 +166,11 @@ Essais sur le vrai écran : `--latency-test fichier.txt` (ouverture de l'écran 
 | `Redactor.cs`, `Ocr.cs` | Masquage des infos sensibles, OCR local |
 | `Recipes.cs` | Recettes, copie, style Mac |
 | `ScrollCapture.cs` | Défilement et assemblage |
-| `Recorder.cs`, `GifWriter.cs` | Vidéo MP4 et GIF |
+| `Recorder.cs`, `GifWriter.cs`, `MediaFoundation.cs` | Enregistrement, GIF, lecture et écriture MP4 |
+| `Clip.cs`, `ClipWindow.cs` | Montage : extrait, copier, enregistrer, supprimer |
 | `SettingsWindow.cs`, `HistoryWindow.xaml`, `ResultWindow.cs`, `TrayIcon.cs`, `Toast.cs`, `PinWindow.cs` | Fenêtres, menu, notifications |
 | `SelfTest.cs`, `LiveTests.cs` | Autotests |
-| `Setup\` | Installateur (.NET Framework 4.8) : `Engine.cs` (installation, mise à jour, applis concurrentes), `MainWindow.xaml` (assistant style Mac), `SetupTheme.cs`, `SelfTest.cs` |
+| `Setup\` | Installateur (.NET Framework 4.8) : `Engine.cs` (installation, mise à jour, applis concurrentes), `Runtime.cs` (.NET 10 de Microsoft), `MainWindow.xaml` (assistant style Mac), `SetupTheme.cs`, `SelfTest.cs` |
 
 ## Pas encore dans Kadr
 

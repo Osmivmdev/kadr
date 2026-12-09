@@ -88,22 +88,15 @@ namespace Kadr
         /// <summary>Couleur d'accent choisie dans Paramètres Windows > Personnalisation > Couleurs.</summary>
         public static Color? WindowsAccent()
         {
+            // Windows note l'accent dans le registre (ABGR), le même que Paramètres > Personnalisation > Couleurs.
             try
             {
-                var c = new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent);
-                return Color.FromRgb(c.R, c.G, c.B);
+                using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
+                if (k?.GetValue("AccentColor") is int abgr)
+                    return Color.FromRgb((byte)(abgr & 0xFF), (byte)((abgr >> 8) & 0xFF), (byte)((abgr >> 16) & 0xFF));
             }
-            catch
-            {
-                try
-                {
-                    using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
-                    if (k?.GetValue("AccentColor") is int abgr)
-                        return Color.FromRgb((byte)(abgr & 0xFF), (byte)((abgr >> 8) & 0xFF), (byte)((abgr >> 16) & 0xFF));
-                }
-                catch { }
-                return null;
-            }
+            catch { }
+            return null;
         }
 
         static void Build(bool dark, Color accent)

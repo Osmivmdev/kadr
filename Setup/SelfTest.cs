@@ -91,7 +91,7 @@ namespace KadrSetup
                           $"Entrée dans Paramètres > Applications (nom, version, dossier, désinstallation, taille {estimatedKb / 1024} Mo)");
                 }
                 using (var run = t.UserRoot.OpenSubKey(Engine.RunSubKey))
-                    Check((run?.GetValue(Engine.RunValue) as string) == Engine.Quote(exe), "Lancement au démarrage de Windows");
+                    Check((run?.GetValue(Engine.RunValue) as string) == Engine.Quote(exe) + " --background", "Lancement au démarrage de Windows (en arrière-plan)");
                 using (var kb = t.UserRoot.OpenSubKey(Engine.KeyboardSubKey))
                     Check((kb?.GetValue(Engine.PrintScreenValue) as int?) == 0 && result.PrintScreenChanged, "Impr. écran retirée à l'Outil Capture de Windows");
                 string stamp1;
@@ -106,7 +106,7 @@ namespace KadrSetup
                 Check(found?.Dir == app && found.Version == Engine.Version, "L'installation est retrouvée (dossier et version)");
 
                 // ---------------------------------------------------------- 2. Kadr installé démarre
-                report.AppendLine().AppendLine("2. Kadr installé (version autonome, sans .NET à installer)");
+                report.AppendLine().AppendLine("2. Kadr installé (il s'appuie sur le .NET 10 de Microsoft)");
                 string kadrTest = Path.Combine(dir, "autotest-kadr-installe");
                 clock.Restart();
                 using (var p = Process.Start(new ProcessStartInfo(exe, "--selftest " + Engine.Quote(kadrTest)) { UseShellExecute = false }))
@@ -242,7 +242,7 @@ namespace KadrSetup
                 Check(Engine.ValidateDir(@"Outils\Kadr", need, out _) != null, "Refuse un chemin relatif");
                 Check(Engine.ValidateDir(@"\\serveur\partage\Kadr", need, out _) != null, "Refuse un dossier réseau");
                 Check(Engine.ValidateDir(@"C:\Outils\Ka|dr", need, out _) != null, "Refuse les caractères interdits");
-                Check(Engine.ValidateDir(@"C:\" + new string('d', 200) + @"\Kadr", need, out _, payload.LongestPath) != null, "Refuse un chemin trop long pour Windows");
+                Check(Engine.ValidateDir(@"C:\" + new string('d', 245) + @"\Kadr", need, out _, payload.LongestPath) != null, "Refuse un chemin trop long pour Windows");
                 Check(Engine.ValidateDir(Engine.DefaultDir, need, out _, payload.LongestPath) == null, "Accepte le dossier proposé : " + Engine.DefaultDir);
                 Check(!Engine.NeedsAdmin(Engine.DefaultDir), "Le dossier proposé ne demande pas de droits administrateur");
                 if (!Native.IsElevated)
@@ -250,6 +250,18 @@ namespace KadrSetup
                     string pf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Kadr");
                     Check(Engine.NeedsAdmin(pf) && Engine.IsMachineWide(pf), "Program Files demande les droits administrateur (installation pour tous)");
                 }
+
+                // ---------------------------------------------------------- 8b. .NET de Microsoft
+                report.AppendLine().AppendLine("8b. .NET 10 de Microsoft (Kadr ne l'embarque plus)");
+                string rt = Runtime.InstalledVersion();
+                Check(rt != null, rt != null ? $"{Runtime.Name} présent sur ce PC : {rt}" : $"{Runtime.Name} absent de ce PC");
+                string dotnetExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
+                Check(File.Exists(dotnetExe) && Runtime.IsSignedByMicrosoft(dotnetExe), "Signature de Microsoft reconnue (dotnet.exe)");
+                string unsigned = Path.Combine(sandbox, "pas-signe.exe");
+                File.WriteAllBytes(unsigned, File.ReadAllBytes(App.ExePath).Take(4096).ToArray());
+                Check(!Runtime.IsSignedByMicrosoft(unsigned), "Un fichier sans signature de Microsoft est refusé");
+                Check(payload.FileCount < 40 && payload.UncompressedSize < (25L << 20),
+                      $"Paquet léger : {payload.FileCount} fichiers, {Engine.FormatSize(payload.UncompressedSize)} installés");
 
                 // ---------------------------------------------------------- 9. Écrans
                 report.AppendLine().AppendLine("9. Écrans de l'assistant (rendus hors écran)");
@@ -330,6 +342,18 @@ namespace KadrSetup
             Save(install, "ecran-5-installation.png");
             install.PreviewDone(true);
             Save(install, "ecran-6-resume.png");
+
+            // PC sans .NET 10 : l'introduction l'annonce (téléchargé chez Microsoft pendant l'installation)
+            Runtime.Override = false;
+            var noRuntime = new MainWindow(SetupMode.Install, t, payload);
+            notes.Add((noRuntime.RuntimeBanner.Visibility == Visibility.Visible && noRuntime.RuntimeText.Text.Contains("Microsoft"),
+                       "Sans .NET 10 : l'introduction annonce son téléchargement chez Microsoft"));
+            Save(noRuntime, "ecran-1b-sans-dotnet.png");
+            noRuntime.PreviewRuntimeDownload(0.41);
+            Save(noRuntime, "ecran-5b-telechargement-dotnet.png");
+            Runtime.Override = null;
+            var withRuntime = new MainWindow(SetupMode.Install, t, payload);
+            notes.Add((withRuntime.RuntimeBanner.Visibility != Visibility.Visible, "Avec .NET 10 déjà là : rien à télécharger, pas d'annonce"));
 
             // Mise à jour : Kadr 0.1.0 déjà installé
             string old = Path.Combine(sandbox, "ancien", "Kadr");

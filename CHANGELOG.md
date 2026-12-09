@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 0.3.0 — 9 décembre 2026
+
+- **Montage des vidéos et des GIF** : à la fin d'un enregistrement, une fenêtre montre l'aperçu et une frise. Deux poignées (ou « 3 s · 5 s · 10 s ») gardent seulement un extrait.
+- **Copier sans enregistrer, ou supprimer** : « Copier » met l'extrait dans le presse-papiers sans rien ranger dans Vidéos\Kadr ; « Supprimer » jette l'enregistrement. Réglage « Après un enregistrement » : ouvrir le montage, enregistrer directement ou copier seulement.
+- **Installateur de 1,9 Mo au lieu de 72 Mo** : Kadr utilise le .NET 10 de Microsoft ; s'il manque, l'installateur le télécharge chez Microsoft, vérifie sa signature et l'installe.
+- **Réglages sans faire de capture** : rouvrir Kadr depuis le menu Démarrer (ou le Bureau) ouvre ses Réglages. Au démarrage de Windows, Kadr reste discret.
+- **Zone sans trait** (option) : seules les poignées marquent la zone choisie.
+- Vidéo encodée et relue par Media Foundation ; durées des GIF exactes (plus de dérive à l'arrondi).
+
 ## 0.2.1 — 7 décembre 2026
 
 - **Barre avant la capture** : en bas de l'écran, avant même de tracer la zone : zone, défilement, vidéo, GIF, sélection automatique des fenêtres, écran entier et Réglages.

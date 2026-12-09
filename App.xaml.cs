@@ -19,7 +19,7 @@ namespace Kadr
         TrayIcon _tray;
         HotkeyManager _hotkeys;
         Mutex _mutex;
-        EventWaitHandle _signal, _quitSignal;
+        EventWaitHandle _signal, _quitSignal, _settingsSignal;
         OverlayWindow _overlay;
         HistoryWindow _history;
         SettingsWindow _settingsWindow;
@@ -75,6 +75,8 @@ namespace Kadr
             _signal = new EventWaitHandle(false, EventResetMode.AutoReset, "Kadr.CaptureSignal." + user);
             // Signal de fermeture : l'installateur et « Kadr.exe --quit » s'en servent pour fermer Kadr proprement.
             _quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Kadr.QuitSignal." + user);
+            // Relancer Kadr (menu Démarrer, Bureau) ouvre ses Réglages : pas besoin de faire une capture pour y accéder.
+            _settingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Kadr.SettingsSignal." + user);
             if (args.Contains("--quit"))
             {
                 if (!firstInstance) _quitSignal.Set();
@@ -83,11 +85,13 @@ namespace Kadr
             }
             if (!firstInstance)
             {
-                // Kadr tourne déjà : on lui demande une capture.
-                _signal.Set();
+                // Kadr tourne déjà : --capture lui demande une capture, sinon il ouvre ses Réglages.
+                if (args.Contains("--capture")) _signal.Set();
+                else if (!args.Contains("--background")) _settingsSignal.Set();
                 Shutdown();
                 return;
             }
+            ClipActions.CleanTemp();
 
             Settings = AppSettings.Load();
             ApplySetupChoices();
@@ -104,7 +108,7 @@ namespace Kadr
 
             var listener = new Thread(() =>
             {
-                var handles = new WaitHandle[] { _signal, _quitSignal };
+                var handles = new WaitHandle[] { _signal, _quitSignal, _settingsSignal };
                 while (true)
                 {
                     int which = WaitHandle.WaitAny(handles);
@@ -114,6 +118,7 @@ namespace Kadr
                         Dispatcher.BeginInvoke(new Action(Quit));
                         return;
                     }
+                    if (which == 2) { Dispatcher.BeginInvoke(new Action(() => ShowSettings())); continue; }
                     Dispatcher.BeginInvoke(new Action(() => StartCapture(CaptureMode.Region)));
                 }
             }) { IsBackground = true, Name = "Kadr signal" };
@@ -128,7 +133,9 @@ namespace Kadr
             }), DispatcherPriority.ApplicationIdle);
             Dispatcher.BeginInvoke(new Action(() => Welcome(prt)), DispatcherPriority.ApplicationIdle);
             if (args.Contains("--capture")) Dispatcher.BeginInvoke(new Action(() => StartCapture(CaptureMode.Region)), DispatcherPriority.ApplicationIdle);
-            if (args.Contains("--settings")) Dispatcher.BeginInvoke(new Action(() => ShowSettings()), DispatcherPriority.ApplicationIdle);
+            // Lancé à la main (menu Démarrer, Bureau) : les Réglages s'ouvrent. Au démarrage de Windows (--background) : rien.
+            bool manual = args.Length == 0;
+            if (args.Contains("--settings") || manual) Dispatcher.BeginInvoke(new Action(() => ShowSettings()), DispatcherPriority.ApplicationIdle);
         }
 
         // ------------------------------------------------------------------ réglages
@@ -277,7 +284,7 @@ namespace Kadr
             }
             if (!Settings.FirstRunDone)
             {
-                Toast.Show("Kadr est prêt", $"{key} pour capturer une zone. Kadr reste dans la zone de notification.", 6000, "Réglages", () => ShowSettings());
+                Toast.Show("Kadr est prêt", $"{key} pour capturer une zone. Pour les Réglages, rouvrez Kadr depuis le menu Démarrer.", 6000, "Réglages", () => ShowSettings());
                 Settings.FirstRunDone = true;
                 Settings.Save();
             }

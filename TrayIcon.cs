@@ -72,7 +72,7 @@ namespace Kadr
         public static void SetStartup(bool on)
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
-            if (on) key.SetValue("Kadr", $"\"{Environment.ProcessPath}\"");
+            if (on) key.SetValue("Kadr", $"\"{Environment.ProcessPath}\" --background");
             else key.DeleteValue("Kadr", false);
         }
 

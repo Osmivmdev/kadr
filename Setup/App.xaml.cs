@@ -163,6 +163,15 @@ namespace KadrSetup
                     // Mise à jour silencieuse : Kadr garde son apparence et ses réglages
                     WriteChoices = existing == null
                 };
+                // Kadr s'appuie sur le .NET 10 de Microsoft : téléchargé et installé s'il manque (sauf --no-runtime)
+                if (target.IsReal && !Runtime.IsInstalled && !a.Has("--no-runtime"))
+                {
+                    string installer = Runtime.Download(null, System.Threading.CancellationToken.None);
+                    if (!Runtime.IsSignedByMicrosoft(installer)) { Log.Write("Runtime téléchargé sans signature de Microsoft : abandon"); return 4; }
+                    int code = Runtime.Install(installer, quiet: true);
+                    Engine.TryDelete(installer);
+                    if (!Runtime.Succeeded(code) || !Runtime.IsInstalled) return 5;
+                }
                 Engine.Install(o, target, payload, null, ExePath, ChildMode.Auto);
                 if (a.Has("--launch")) Engine.LaunchKadr(dir);
                 return 0;

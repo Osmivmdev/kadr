@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices.WindowsRuntime;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -74,8 +74,8 @@ namespace Kadr
                 Buffer.BlockCopy(srcPixels, y * sw * 4, pixels, ((y + m) * w + m) * 4, sw * 4);
 
             using var bitmap = new WinImaging.SoftwareBitmap(WinImaging.BitmapPixelFormat.Bgra8, w, h, WinImaging.BitmapAlphaMode.Premultiplied);
-            bitmap.CopyFromBuffer(pixels.AsBuffer());
-            var result = await engine.RecognizeAsync(bitmap);
+            CopyInto(bitmap, pixels, w, h);
+            var result = await AsTask(engine.RecognizeAsync(bitmap));
             var lines = new List<OcrLine>();
             foreach (var l in result.Lines)
             {
@@ -88,6 +88,49 @@ namespace Kadr
                 lines.Add(line);
             }
             return lines;
+        }
+
+        /// <summary>Attend une opération WinRT (sans les extensions de la grosse projection du SDK Windows).</summary>
+        static Task<T> AsTask<T>(Windows.Foundation.IAsyncOperation<T> op)
+        {
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            op.Completed = (o, status) =>
+            {
+                try
+                {
+                    if (status == Windows.Foundation.AsyncStatus.Completed) tcs.TrySetResult(o.GetResults());
+                    else if (status == Windows.Foundation.AsyncStatus.Error) tcs.TrySetException(o.ErrorCode ?? new InvalidOperationException("OCR en échec"));
+                    else tcs.TrySetCanceled();
+                }
+                catch (Exception ex) { tcs.TrySetException(ex); }
+            };
+            return tcs.Task;
+        }
+
+        /// <summary>Copie des pixels BGRA dans l'image de Windows, par son tampon mémoire (IMemoryBufferByteAccess).</summary>
+        static unsafe void CopyInto(WinImaging.SoftwareBitmap bitmap, byte[] px, int w, int h)
+        {
+            using var buffer = bitmap.LockBuffer(WinImaging.BitmapBufferAccessMode.Write);
+            var plane = buffer.GetPlaneDescription(0);
+            using var reference = buffer.CreateReference();
+            IntPtr unknown = WinRT.MarshalInterface<Windows.Foundation.IMemoryBufferReference>.FromManaged(reference);
+            try
+            {
+                var iid = new Guid("5b0d3235-4dba-4d44-865e-8f1d0e4fd04d");
+                Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unknown, in iid, out IntPtr access));
+                try
+                {
+                    byte* data;
+                    uint capacity;
+                    var getBuffer = (delegate* unmanaged[Stdcall]<IntPtr, byte**, uint*, int>)(*(IntPtr**)access)[3];
+                    Marshal.ThrowExceptionForHR(getBuffer(access, &data, &capacity));
+                    if (plane.StartIndex + (long)(h - 1) * plane.Stride + w * 4 > capacity) throw new InvalidOperationException("Tampon d'image trop petit");
+                    for (int y = 0; y < h; y++)
+                        Marshal.Copy(px, y * w * 4, (IntPtr)(data + plane.StartIndex + y * plane.Stride), w * 4);
+                }
+                finally { Marshal.Release(access); }
+            }
+            finally { Marshal.Release(unknown); }
         }
 
         /// <summary>Couleur la plus fréquente parmi les pixels du bord (le fond, le plus souvent).</summary>

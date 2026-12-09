@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -11,10 +10,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using Windows.Media.Core;
-using Windows.Media.MediaProperties;
-using Windows.Media.Transcoding;
-using Windows.Storage;
 
 namespace Kadr
 {
@@ -30,91 +25,50 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Vidéo MP4 (H.264) avec l'encodeur de Windows (matériel quand il existe) :
-    /// les images passent par une MediaStreamSource que MediaTranscoder lit au fil de l'eau.
+    /// Vidéo MP4 (H.264) avec l'encodeur de Windows (matériel quand il existe), par Media Foundation :
+    /// les images sont encodées au fil de l'eau sur un fil à part.
     /// </summary>
     public sealed class Mp4Sink : IFrameSink
     {
-        static readonly Guid MF_MT_DEFAULT_STRIDE = new Guid("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
         readonly BlockingCollection<(byte[] Data, long Time)> _queue = new BlockingCollection<(byte[], long)>(90);
-        readonly Task _transcode;
-        readonly CancellationTokenSource _abort = new CancellationTokenSource();
+        readonly Task _worker;
+        volatile bool _abort;
+        long _end;
 
         public Mp4Sink(string path, int width, int height, int fps)
         {
-            var props = VideoEncodingProperties.CreateUncompressed(MediaEncodingSubtypes.Bgra8, (uint)width, (uint)height);
-            // Pas positif = image de haut en bas (sinon Media Foundation la lit à l'envers, comme un BMP)
-            props.Properties[MF_MT_DEFAULT_STRIDE] = (uint)(width * 4);
-            var source = new MediaStreamSource(new VideoStreamDescriptor(props)) { BufferTime = TimeSpan.Zero, CanSeek = false };
-            source.Starting += (s, e) => e.Request.SetActualStartPosition(TimeSpan.Zero);
-            source.SampleRequested += OnSampleRequested;
-
-            var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p);
-            profile.Audio = null;
-            profile.Video.Width = (uint)width;
-            profile.Video.Height = (uint)height;
-            profile.Video.FrameRate.Numerator = (uint)fps;
-            profile.Video.FrameRate.Denominator = 1;
-            profile.Video.PixelAspectRatio.Numerator = 1;
-            profile.Video.PixelAspectRatio.Denominator = 1;
-            profile.Video.Bitrate = (uint)Math.Clamp((long)width * height * fps / 6, 1_500_000, 24_000_000);
-
-            _transcode = Task.Run(async () =>
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            _worker = Task.Run(() =>
             {
-                string dir = System.IO.Path.GetDirectoryName(path);
-                Directory.CreateDirectory(dir);
-                var folder = await StorageFolder.GetFolderFromPathAsync(dir);
-                var file = await folder.CreateFileAsync(System.IO.Path.GetFileName(path), CreationCollisionOption.ReplaceExisting);
-                using var stream = await file.OpenAsync(FileAccessMode.ReadWrite);
-                var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = true };
-                var prepared = await transcoder.PrepareMediaStreamSourceTranscodeAsync(source, stream, profile);
-                if (!prepared.CanTranscode) throw new InvalidOperationException("Encodage vidéo impossible : " + prepared.FailureReason);
-                await prepared.TranscodeAsync();
+                using var video = new VideoWriter(path, width, height, fps);
+                foreach (var (data, time) in _queue.GetConsumingEnumerable())
+                {
+                    if (_abort) return;
+                    video.AddFrame(data, time);
+                }
+                if (!_abort) video.Finish(_end);
             });
             // Une panne de l'encodeur doit se voir tout de suite dans le journal, pas seulement à l'arrêt.
-            _transcode.ContinueWith(t => Log.Write("Encodeur vidéo en échec : " + t.Exception?.GetBaseException()), TaskContinuationOptions.OnlyOnFaulted);
+            _worker.ContinueWith(t => Log.Write("Encodeur vidéo en échec : " + t.Exception?.GetBaseException()), TaskContinuationOptions.OnlyOnFaulted);
         }
 
         /// <summary>L'encodeur a échoué (le fichier ne pourra pas être écrit).</summary>
-        public bool Failed => _transcode.IsFaulted;
+        public bool Failed => _worker.IsFaulted;
 
-        void OnSampleRequested(MediaStreamSource sender, MediaStreamSourceSampleRequestedEventArgs args)
-        {
-            var request = args.Request;
-            var deferral = request.GetDeferral();
-            Task.Run(() =>
-            {
-                try
-                {
-                    while (true)
-                    {
-                        if (_queue.TryTake(out var frame, 450, _abort.Token))
-                        {
-                            request.Sample = MediaStreamSample.CreateFromBuffer(frame.Data.AsBuffer(), TimeSpan.FromMilliseconds(frame.Time));
-                            break;
-                        }
-                        if (_queue.IsCompleted) { request.Sample = null; break; }
-                        request.ReportSampleProgress(0); // en pause : on reste en attente
-                    }
-                }
-                catch (OperationCanceledException) { request.Sample = null; }
-                catch (Exception ex) { Log.Write("Vidéo, image : " + ex.Message); request.Sample = null; }
-                finally { deferral.Complete(); }
-            });
-        }
-
-        public bool Add(byte[] bgra, long timeMs) => !_queue.IsAddingCompleted && _queue.TryAdd((bgra, timeMs));
+        public bool Add(byte[] bgra, long timeMs) => !_queue.IsAddingCompleted && !_worker.IsFaulted && _queue.TryAdd((bgra, timeMs));
 
         public async Task FinishAsync(long endTimeMs)
         {
+            _end = endTimeMs;
             _queue.CompleteAdding();
-            await _transcode;
+            await _worker;
         }
 
         public void Abort()
         {
+            _abort = true;
             _queue.CompleteAdding();
-            _abort.Cancel();
+            try { _worker.Wait(3000); } catch { }
         }
     }
 
@@ -166,6 +120,8 @@ namespace Kadr
         readonly IFrameSink _sink;
         readonly Stopwatch _clock = new Stopwatch();
         readonly ZoneFrame _frame;
+        readonly PreviewCollector _preview = new PreviewCollector();
+        int _fps;
         readonly FloatingPill _bar;
         readonly DispatcherTimer _tick;
         Thread _thread;
@@ -180,14 +136,16 @@ namespace Kadr
             // H.264 demande des dimensions paires
             _zone = kind == RecordKind.Video ? new Int32Rect(zone.X, zone.Y, Math.Max(2, zone.Width & ~1), Math.Max(2, zone.Height & ~1)) : zone;
             string name = ImageActions.DefaultName(DateTime.Now) + (kind == RecordKind.Video ? ".mp4" : ".gif");
-            _path = System.IO.Path.Combine(Paths.RecordDir, name);
+            // Dossier temporaire : rien n'arrive dans les vidéos tant que l'utilisateur ne l'a pas choisi
+            _path = System.IO.Path.Combine(ClipActions.TempDir, name);
+            _preview.Size(_zone.Width, _zone.Height);
             _sink = kind == RecordKind.Video ? new Mp4Sink(_path, _zone.Width, _zone.Height, s.VideoFps) : new GifSink(_path, _zone.Width, _zone.Height);
 
             _frame = new ZoneFrame(_zone);
             _bar = new FloatingPill(_zone, kind == RecordKind.Video ? "Enregistrement vidéo" : "Enregistrement GIF", "00:00", Icons.Record);
             var pause = PillButton(Icons.Pause, "Pause");
             pause.Click += (o, e) => TogglePause(pause);
-            var stop = PillButton(null, "Terminer et enregistrer le fichier (ou de nouveau le raccourci)");
+            var stop = PillButton(null, "Terminer, puis couper, copier ou enregistrer (ou de nouveau le raccourci)");
             stop.Click += (o, e) => Stop();
             var cancel = PillButton(Icons.Close, "Annuler : rien n'est enregistré");
             cancel.Click += (o, e) => Cancel();
@@ -242,7 +200,7 @@ namespace Kadr
             _bar.Show();
             _tick.Start();
             _clock.Start();
-            int fps = _kind == RecordKind.Video ? _s.VideoFps : _s.GifFps;
+            int fps = _fps = _kind == RecordKind.Video ? _s.VideoFps : _s.GifFps;
             bool cursor = _s.RecordCursor;
             _thread = new Thread(() => Loop(fps, cursor)) { IsBackground = true, Name = "Kadr enregistrement", Priority = ThreadPriority.AboveNormal };
             _thread.Start();
@@ -260,7 +218,7 @@ namespace Kadr
                 long now = _clock.ElapsedMilliseconds - _pausedMs;
                 if (now < next) { Thread.Sleep((int)Math.Max(1, Math.Min(15, next - now))); continue; }
                 var px = grab.Grab(cursor);
-                if (_sink.Add(px, now)) _frames++; else _dropped++;
+                if (_sink.Add(px, now)) { _frames++; _preview.Add(px, now); } else _dropped++;
                 next += (long)interval;
                 if (next < now - interval * 3) next = now; // retard : on ne rattrape pas
             }
@@ -290,9 +248,9 @@ namespace Kadr
                 Current = null;
                 var size = new FileInfo(_path).Length;
                 Log.Write($"Enregistrement terminé : {_frames} images ({_dropped} sautées), {end / 1000.0:0.0} s, {size / 1024} Ko");
-                string detail = $"{_zone.Width} × {_zone.Height} px · {TimeSpan.FromMilliseconds(end):mm\\:ss} · {FormatSize(size)}";
+                var clip = new RecordedClip { Path = _path, Kind = _kind, Width = _zone.Width, Height = _zone.Height, Fps = _fps, DurationMs = end, Preview = _preview.Result() };
                 Finished?.Invoke(_path, _frames, end);
-                if (ShowResult) ResultWindow.ShowFile(_path, _kind == RecordKind.Video ? "Vidéo enregistrée" : "GIF enregistré", detail);
+                if (ShowResult) ClipActions.Handle(clip, _s);
             }
             catch (Exception ex)
             {

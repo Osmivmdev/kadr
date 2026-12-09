@@ -2,18 +2,24 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <!-- Sans version de Windows dans la cible : pas de projection complète du SDK Windows (24 Mo).
+         Les quelques API WinRT utilisées sont projetées dans Kadr.dll (voir plus bas). -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Kadr utilise le .NET 10 de Microsoft installé sur le PC (l'installateur s'en charge) ;
+         une version majeure plus récente convient aussi. -->
+    <SelfContained>false</SelfContained>
+    <RollForward>Major</RollForward>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Kadr</AssemblyName>
     <RootNamespace>Kadr</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>kadr.ico</ApplicationIcon>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <Product>Kadr</Product>
     <Description>Capture d'écran style Lightshot, en mieux</Description>
     <TieredPGO>true</TieredPGO>
@@ -26,10 +32,45 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);Setup\**;dist\**</DefaultItemExcludes>
   </PropertyGroup>
 
-  <!-- Publication pour l'installateur : précompilation (démarrage plus rapide), sauf la très grosse
-       projection du SDK Windows qui sert seulement à l'OCR et doublerait de taille. -->
+  <!-- Projection WinRT limitée à l'OCR (la vidéo passe par Media Foundation), compilée dans Kadr.dll :
+       ni Microsoft.Windows.SDK.NET.dll ni WinRT.Runtime.dll à livrer. -->
+  <PropertyGroup>
+    <CsWinRTEmbedded>true</CsWinRTEmbedded>
+    <CsWinRTWindowsMetadata>10.0.26100.0</CsWinRTWindowsMetadata>
+    <CsWinRTIncludes>
+      Windows.Foundation.IAsync;
+      Windows.Foundation.Async;
+      Windows.Foundation.IMemoryBuffer;
+      Windows.Foundation.MemoryBuffer;
+      Windows.Foundation.Rect;
+      Windows.Foundation.Point;
+      Windows.Foundation.Size;
+      Windows.Foundation.Collections;
+      Windows.Foundation.TypedEventHandler;
+      Windows.Foundation.EventHandler;
+      Windows.Media.Ocr;
+      Windows.Globalization.Language;
+      Windows.Graphics.Imaging.SoftwareBitmap;
+      Windows.Graphics.Imaging.ISoftwareBitmap;
+      Windows.Graphics.Imaging.BitmapPixelFormat;
+      Windows.Graphics.Imaging.BitmapAlphaMode;
+      Windows.Storage.Streams.IBuffer;
+      Windows.Foundation.FoundationContract;
+      Windows.Foundation.Metadata;
+      Windows.Foundation.UniversalApiContract;
+      Windows.Globalization.ILanguage;
+      Windows.Graphics.DirectX;
+      Windows.Graphics.Imaging.BitmapBuffer;
+      Windows.Graphics.Imaging.BitmapBufferAccessMode;
+      Windows.Storage.Streams.Buffer;
+      Windows.Graphics.Imaging.BitmapPlaneDescription;
+      Windows.Graphics.Imaging.IBitmapBuffer;
+    </CsWinRTIncludes>
+    <!-- Les API WinRT utilisées existent depuis Windows 10 2004 : l'installateur l'exige déjà. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
   <ItemGroup>
-    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" ExcludeAssets="compile;runtime" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -122,7 +123,20 @@ namespace Kadr
                         ok = n > 10;
                     }
                     report.AppendLine((ok ? "OK    " : "ÉCHEC ") + $"enregistrement {kind} réel");
-                    if (!ok) code = 1;
+                    if (!ok) { code = 1; continue; }
+
+                    // Montage : ne garder qu'une seconde de l'enregistrement réel
+                    var clip = RecordedClip.FromFile(path, kind == RecordKind.Video ? s.VideoFps : s.GifFps);
+                    string cut = Path.Combine(dir, "extrait" + clip.Extension);
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    await ClipActions.ExportAsync(clip, 1000, 2000, cut, move: false);
+                    double kept;
+                    if (kind == RecordKind.Video) { using var v = new VideoReader(cut); kept = v.Duration.TotalSeconds; }
+                    else { using var g = new GifReader(cut); g.Frames().Count(); kept = g.DurationMs / 1000.0; }
+                    bool cutOk = Math.Abs(kept - 1.0) < 0.1;
+                    report.AppendLine($"      extrait d'une seconde : {kept:0.00} s en {clock.ElapsedMilliseconds} ms ({new FileInfo(cut).Length / 1024} Ko)");
+                    report.AppendLine((cutOk ? "OK    " : "ÉCHEC ") + $"découpe {kind} réelle");
+                    if (!cutOk) code = 1;
                 }
                 anim.Stop();
             }
