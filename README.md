@@ -23,7 +23,7 @@ Kadr ne se connecte jamais à Internet : captures, texte lu et réglages restent
 - **Recettes** : des actions enchaînées après la capture (masquer, embellir style Mac, copier, enregistrer, lire le texte, épingler).
 - **Interface style macOS** : Mica, verre dépoli, thème clair ou sombre, couleur d'accent au choix ou celle de Windows.
 - **Impr. écran et Win+Maj+S réservées à Kadr**, raccourcis modifiables. **Réglages sans faire de capture** : rouvrez Kadr depuis le menu Démarrer, ou Ctrl+Alt+P.
-- **Zone sans trait** si on préfère : seules ses poignées la marquent (Réglages > Capture et vidéo).
+- **Écran de capture épuré** si on préfère : zone sans trait (seules ses poignées la marquent) et sans les grandes lignes qui suivent la souris (Réglages > Capture et vidéo).
 
 | Montage d'un enregistrement | Masquage automatique |
 | --- | --- |
@@ -38,7 +38,7 @@ L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
 ## Installer Kadr
 
-Téléchargez `Kadr-Setup-0.3.0.exe` (2 Mo) dans les [Releases](../../releases/latest) et lancez-le. Il faut Windows 10 (version 2004 ou plus récente) ou Windows 11.
+Téléchargez `Kadr-Setup-0.3.1.exe` (2 Mo) dans les [Releases](../../releases/latest) et lancez-le. Il faut Windows 10 (version 2004 ou plus récente) ou Windows 11.
 
 Kadr s'appuie sur **.NET 10 Desktop Runtime**, le composant de Microsoft pour les applis Windows modernes. S'il manque, l'installateur le télécharge chez Microsoft (environ 60 Mo, une seule fois), vérifie que le fichier porte bien la signature de Microsoft, puis l'installe (Windows demande les droits administrateur). Kadr lui-même ne se connecte jamais à Internet.
 
@@ -52,7 +52,7 @@ La désinstallation (Paramètres > Applications) ne retire que les fichiers pos�
 Pour un déploiement sans fenêtre :
 
 ```powershell
-.\Kadr-Setup-0.3.0.exe --quiet --launch
+.\Kadr-Setup-0.3.1.exe --quiet --launch
 ```
 
 Options : `--dir "D:\Outils\Kadr"`, `--no-default`, `--no-startup`, `--desktop`, `--no-runtime` (ne pas installer .NET 10). Une mise à jour silencieuse garde l'apparence choisie dans Kadr. Le journal de l'installation est dans `%TEMP%\Kadr-Setup.log`.
@@ -148,7 +148,7 @@ Deux écrans (2560×1440 + 1920×1080, soit 4480×1440 px).
 .\bin\Release\net10.0-windows\Kadr.exe --selftest C:\chemin\vers\dossier
 ```
 
-L'autotest chronomètre une vraie capture puis la jette. Tout le reste se fait sur un bureau de démonstration : barre avant la capture, annotation, déplacement des éléments, roue des couleurs et pipette, export, OCR, masquage (règles, vraie facture et vraie conversation, couverture vérifiée au pixel près), recettes, assemblage du défilement au pixel près, GIF relu, MP4 relu (dimensions, durée, image à l'endroit), montage (GIF et MP4 coupés et vérifiés image par image, enregistrer, copier, supprimer, mémoire de l'aperçu), zone sans trait, thèmes, raccourcis, réglages d'une v0.1, et les écrans en PNG. Il ne touche ni au presse-papiers, ni à vos images, ni à vos réglages.
+L'autotest chronomètre une vraie capture puis la jette. Tout le reste se fait sur un bureau de démonstration : barre avant la capture, annotation, déplacement des éléments, roue des couleurs et pipette, export, OCR, masquage (règles, vraie facture et vraie conversation, couverture vérifiée au pixel près), recettes, assemblage du défilement au pixel près, GIF relu, MP4 relu (dimensions, durée, image à l'endroit), montage (GIF et MP4 coupés et vérifiés image par image, enregistrer, copier, supprimer, mémoire de l'aperçu), zone sans trait, sans lignes de souris, thèmes, raccourcis, réglages d'une v0.1, et les écrans en PNG. Il ne touche ni au presse-papiers, ni à vos images, ni à vos réglages.
 
 Essais sur le vrai écran : `--latency-test fichier.txt` (ouverture de l'écran de capture), `--scroll-test dossier` (une fenêtre de test défile quelques secondes, la souris est déplacée puis remise), `--window-test dossier` (photographie les Réglages et une notification), `--record-test dossier` (enregistre 3 s en MP4 puis en GIF, relit les fichiers et en garde une seconde).
 

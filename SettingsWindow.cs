@@ -359,7 +359,9 @@ namespace Kadr
                 Ui.Row("Sélection automatique des fenêtres", "Au survol, la fenêtre sous la souris est proposée ; un clic la capture. Touche W dans l'écran de capture.",
                        Ui.Switch(_s.AutoDetectWindows, on => { _s.AutoDetectWindows = on; Changed(); })),
                 Ui.Row("Trait autour de la zone", "Désactivé, la zone reste marquée par ses poignées (les points aux coins et au milieu des bords).",
-                       Ui.Switch(_s.ShowSelectionBorder, on => { _s.ShowSelectionBorder = on; Changed(); }))));
+                       Ui.Switch(_s.ShowSelectionBorder, on => { _s.ShowSelectionBorder = on; Changed(); })),
+                Ui.Row("Lignes qui suivent la souris", "Les deux grands traits, horizontal et vertical, pendant le tracé de la zone. La loupe reste.",
+                       Ui.Switch(_s.ShowCrosshair, on => { _s.ShowCrosshair = on; Changed(); }))));
             Add(Ui.Caption("Vidéo et GIF"));
             Add(Ui.Group(
                 Ui.Row("Après un enregistrement", "Le montage permet de ne garder qu'un extrait, de copier sans enregistrer, ou de tout supprimer.",

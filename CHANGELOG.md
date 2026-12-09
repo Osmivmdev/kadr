@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.3.1 — 9 décembre 2026
+
+- **Lignes qui suivent la souris désactivables** : les deux grands traits, horizontal et vertical, affichés pendant le tracé de la zone peuvent être retirés (Réglages > Capture et vidéo). La loupe reste.
+
 ## 0.3.0 — 9 décembre 2026
 
 - **Montage des vidéos et des GIF** : à la fin d'un enregistrement, une fenêtre montre l'aperçu et une frise. Deux poignées (ou « 3 s · 5 s · 10 s ») gardent seulement un extrait.

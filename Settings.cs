@@ -84,6 +84,8 @@ namespace Kadr
         public bool AutoDetectWindows { get; set; } = true;
         /// <summary>Trait autour de la zone choisie ; sans lui, seules les poignées restent visibles.</summary>
         public bool ShowSelectionBorder { get; set; } = true;
+        /// <summary>Grandes lignes horizontale et verticale qui suivent la souris pendant le tracé de la zone.</summary>
+        public bool ShowCrosshair { get; set; } = true;
         /// <summary>Après un enregistrement : "edit" (montage), "save" (enregistrer) ou "copy" (copier sans enregistrer).</summary>
         public string AfterRecording { get; set; } = "edit";
         /// <summary>Couleurs choisies à la roue, au code ou à la pipette (les plus récentes d'abord).</summary>

@@ -753,6 +753,20 @@ namespace Kadr
                 Check(lineWith != lineWithout && Math.Abs(handle.R - 255) + Math.Abs(handle.G - 255) + Math.Abs(handle.B - 255) < 60,
                       $"sans le trait : le bord n'est plus tracé (RVB {lineWith.R},{lineWith.G},{lineWith.B} → {lineWithout.R},{lineWithout.G},{lineWithout.B}), les poignées restent");
                 Render(without, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "1b-zone-sans-trait.png"), new Int32Rect(100, 60, 1300, 760));
+
+                // Lignes qui suivent la souris : désactivables, la loupe reste
+                var lines = new OverlayView(cap, new AppSettings { ShowCrosshair = true }, CaptureMode.Region);
+                lines.TestSetCursor(new Point(900, 560));
+                var noLines = new OverlayView(cap, new AppSettings { ShowCrosshair = false }, CaptureMode.Region);
+                noLines.TestSetCursor(new Point(900, 560));
+                var c1 = RenderPixels(lines, cap.Width, cap.Height);
+                var c2 = RenderPixels(noLines, cap.Width, cap.Height);
+                // sur la ligne horizontale (loin de la souris et de la loupe), puis juste à côté (fond)
+                var onH1 = Px(c1, 300, 560); var onH2 = Px(c2, 300, 560); var besideH = Px(c2, 300, 566);
+                var onV1 = Px(c1, 900, 1300); var onV2 = Px(c2, 900, 1300); var besideV = Px(c2, 906, 1300);
+                Check(onH1 != onH2 && onV1 != onV2 && onH2 == besideH && onV2 == besideV && lines.ShowMagnifier == noLines.ShowMagnifier,
+                      $"sans les lignes de la souris : plus de trait horizontal ni vertical (RVB {onH1.R},{onH1.G},{onH1.B} → {onH2.R},{onH2.G},{onH2.B}), la loupe reste");
+                Render(noLines, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "1c-sans-lignes.png"), new Int32Rect(300, 160, 1300, 760));
             }
             catch (Exception ex) { Check(false, "montage : " + ex); }
         }

@@ -95,7 +95,7 @@ namespace Kadr
         public bool IsDragging => _drag != DragKind.None;
         public bool IsEditing => Selection != null && _drag != DragKind.NewSelection;
         public bool ShowMagnifier => Selection == null || _drag == DragKind.NewSelection || _drag == DragKind.Resize || Tool == ToolKind.Picker;
-        public bool ShowCrosshair => Selection == null || _drag == DragKind.NewSelection;
+        public bool ShowCrosshair => _settings.ShowCrosshair && (Selection == null || _drag == DragKind.NewSelection);
 
         double StrokePx => new[] { 2.0, 4.0, 7.0 }[ThicknessLevel] * Scale;
         double FontPx => new[] { 16.0, 22.0, 30.0 }[ThicknessLevel] * Scale;
