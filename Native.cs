@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Kadr
 {
-    /// <summary>Appels Win32 utilisés par Kadr (capture GDI, raccourcis globaux, fenêtres, souris).</summary>
+    /// <summary>Win32 calls used by Kadr (GDI capture, global shortcuts, windows, mouse).</summary>
     internal static class Native
     {
         public const int SM_XVIRTUALSCREEN = 76, SM_YVIRTUALSCREEN = 77, SM_CXVIRTUALSCREEN = 78, SM_CYVIRTUALSCREEN = 79;
@@ -91,13 +91,13 @@ namespace Kadr
         [DllImport("user32.dll")] public static extern uint SendInput(uint count, INPUT[] inputs, int size);
         [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
 
-        /// <summary>La fenêtre n'apparaît dans aucune capture ni enregistrement (Windows 10 2004 et plus).</summary>
+        /// <summary>The window appears in no capture or recording (Windows 10 2004 and later).</summary>
         public static void ExcludeFromCapture(IntPtr hwnd)
         {
             try { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE); } catch { }
         }
 
-        /// <summary>Les clics traversent la fenêtre.</summary>
+        /// <summary>Clicks go through the window.</summary>
         public static void MakeClickThrough(IntPtr hwnd)
         {
             int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
@@ -110,11 +110,70 @@ namespace Kadr
             SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
         }
 
-        /// <summary>Molette de la souris (delta négatif = vers le bas), à l'endroit du curseur.</summary>
+        /// <summary>Mouse wheel (negative delta = down), at the cursor position.</summary>
         public static void Wheel(int delta)
         {
             var input = new INPUT { type = 0, mi = new MOUSEINPUT { mouseData = delta, dwFlags = 0x0800 } };
             SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>());
+        }
+
+        // ------------------------------------------------------------------ premier plan
+
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+        [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hWnd);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [StructLayout(LayoutKind.Sequential)]
+        struct KEYBDINPUT { public short wVk, wScan; public int dwFlags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Explicit, Size = 40)]
+        struct KEYINPUT { [FieldOffset(0)] public int type; [FieldOffset(8)] public KEYBDINPUT ki; }
+        [DllImport("user32.dll", EntryPoint = "SendInput")] static extern uint SendKeys(uint count, KEYINPUT[] inputs, int size);
+
+        /// <summary>
+        /// Brings the window to the foreground, with the keyboard. Windows often refuses this to an app opened by
+        /// a shortcut caught by a hook (keys then stay with the previous window): attach to the thread of the
+        /// foreground window, then, as a last resort, send a neutral key (0xE8, no effect) that gives Kadr
+        /// the right to come to the front again. Returns the method that worked, or null.
+        /// </summary>
+        public static string ForceForeground(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return null;
+            if (GetForegroundWindow() == hwnd) return "déjà";
+            if (LegacyForeground) { SetForegroundWindow(hwnd); return GetForegroundWindow() == hwnd ? "direct" : null; }
+            if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd) return "direct";
+
+            var fg = GetForegroundWindow();
+            uint fgThread = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out _);
+            uint me = GetCurrentThreadId();
+            bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+            try
+            {
+                BringWindowToTop(hwnd);
+                SetForegroundWindow(hwnd);
+            }
+            finally { if (attached) AttachThreadInput(me, fgThread, false); }
+            if (GetForegroundWindow() == hwnd) return "fil attaché";
+
+            var keys = new[]
+            {
+                new KEYINPUT { type = 1, ki = new KEYBDINPUT { wVk = 0xE8 } },
+                new KEYINPUT { type = 1, ki = new KEYBDINPUT { wVk = 0xE8, dwFlags = 2 } }
+            };
+            SendKeys(2, keys, Marshal.SizeOf<KEYINPUT>());
+            SetForegroundWindow(hwnd);
+            BringWindowToTop(hwnd);
+            return GetForegroundWindow() == hwnd ? "touche neutre" : null;
+        }
+
+        /// <summary>For the test: the old method (a single SetForegroundWindow), to show the fixed defect.</summary>
+        internal static bool LegacyForeground;
+
+        /// <summary>Foreground for a WPF window (Settings, history…).</summary>
+        public static void BringToFront(System.Windows.Window w)
+        {
+            w.Activate();
+            ForceForeground(new System.Windows.Interop.WindowInteropHelper(w).Handle);
+            w.Activate();
         }
     }
 }

@@ -12,7 +12,7 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    /// <summary>Copie rapide d'une zone de l'écran (GDI), avec ou sans le curseur.</summary>
+    /// <summary>Fast copy of a screen area (GDI), with or without the cursor.</summary>
     public sealed class RegionGrabber : IDisposable
     {
         readonly Int32Rect _r;
@@ -32,7 +32,7 @@ namespace Kadr
             _bi = new Native.BITMAPINFOHEADER { biSize = 40, biWidth = _r.Width, biHeight = -_r.Height, biPlanes = 1, biBitCount = 32 };
         }
 
-        /// <summary>Pixels BGRA de haut en bas (alpha à 255).</summary>
+        /// <summary>Top-down BGRA pixels (alpha at 255).</summary>
         public byte[] Grab(bool cursor = false)
         {
             Native.BitBlt(_memDc, 0, 0, _r.Width, _r.Height, _screenDc, _r.X, _r.Y, Native.SRCCOPY);
@@ -70,9 +70,9 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Assemble les images successives d'une zone qui défile vers le bas en une seule grande image.
-    /// Repère l'en-tête et le pied fixes (barres collantes), ignore la barre de défilement à droite,
-    /// puis cherche de combien de lignes le contenu a bougé entre deux images.
+    /// Stitches the successive frames of an area scrolling down into one tall image.
+    /// Detects the fixed header and footer (sticky bars), ignores the scroll bar on the right,
+    /// then finds how many rows the content moved between two frames.
     /// </summary>
     public sealed class Stitcher
     {
@@ -95,7 +95,7 @@ namespace Kadr
         {
             W = width;
             H = height;
-            int ignore = Math.Min(24, width / 8); // barre de défilement
+            int ignore = Math.Min(24, width / 8); // scroll bar
             _cmpBytes = Math.Max(1, width - ignore) * 4;
         }
 
@@ -121,7 +121,7 @@ namespace Kadr
             return (hash, uni);
         }
 
-        /// <summary>Ajoute une image. Faux si le contenu n'a pas bougé (fin de page) ou n'a pas pu être aligné.</summary>
+        /// <summary>Adds a frame. False if the content did not move (end of page) or could not be aligned.</summary>
         public bool Add(byte[] frame)
         {
             int stride = W * 4;
@@ -148,7 +148,7 @@ namespace Kadr
                 _footer = bottom;
                 if (_footer > 0)
                 {
-                    // la première image a été gardée entière : on lui retire son pied (remis à la fin)
+                    // the first frame was kept whole: its footer is removed (put back at the end)
                     var first = _chunks[0];
                     Array.Resize(ref first, (H - _footer) * stride);
                     _chunks[0] = first;
@@ -162,7 +162,7 @@ namespace Kadr
             for (int d = 1; d < bodyH; d++)
             {
                 int n = bodyH - d, mismatches = 0, informative = 0, tolerance = n / 50 + 1;
-                if (n < 12) break; // recouvrement trop court pour être fiable
+                if (n < 12) break; // overlap too short to be reliable
                 bool ok = true;
                 for (int i = 0; i < n; i++)
                 {
@@ -191,7 +191,7 @@ namespace Kadr
             return true;
         }
 
-        /// <summary>L'image assemblée (avec le pied fixe de la dernière image).</summary>
+        /// <summary>The stitched image (with the fixed footer of the last frame).</summary>
         public BitmapSource Finish(int maxHeight = 40000)
         {
             int stride = W * 4;
@@ -213,7 +213,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Capture avec défilement : Kadr fait défiler la zone sous la souris et assemble les images.</summary>
+    /// <summary>Scrolling capture: Kadr scrolls the area under the mouse and stitches the frames.</summary>
     public static class ScrollCapture
     {
         public static bool Running { get; private set; }
@@ -259,8 +259,8 @@ namespace Kadr
             bool moved = Native.SetCursorPos(cx, cy);
             Thread.Sleep(120);
             Native.GetCursorPos(out var placed);
-            // La fenêtre visée passe au premier plan : la molette lui arrive même si Windows ne fait pas
-            // défiler les fenêtres inactives sous la souris.
+            // The target window comes to the foreground: the wheel reaches it even if Windows does not
+            // scroll inactive windows under the mouse.
             var target = GetAncestor(Native.WindowFromPoint(new Native.POINT { X = cx, Y = cy }), 2);
             if (target != IntPtr.Zero) Native.SetForegroundWindow(target);
             Thread.Sleep(80);
@@ -274,7 +274,7 @@ namespace Kadr
                 Native.GetCursorPos(out var p);
                 if (Math.Abs(p.X - placed.X) > 6 || Math.Abs(p.Y - placed.Y) > 6) { Log.Write($"Défilement arrêté : souris déplacée en {p.X},{p.Y}"); break; }
                 Native.Wheel(-120 * notches);
-                // 1. attendre que la page commence à bouger (certaines applis réagissent après 100 à 300 ms)
+                // 1. wait for the page to start moving (some apps react after 100 to 300 ms)
                 byte[] f = null;
                 var clock = Stopwatch.StartNew();
                 while (clock.ElapsedMilliseconds < 900)
@@ -288,7 +288,7 @@ namespace Kadr
                     if (++idle >= 3) { Log.Write($"Défilement terminé : la page ne bouge plus ({stitch.Frames} images, décalage {stitch.LastShift} px)"); break; }
                     continue;
                 }
-                // 2. attendre la fin du défilement doux : deux images identiques de suite
+                // 2. wait for the end of smooth scrolling: two identical frames in a row
                 clock.Restart();
                 while (clock.ElapsedMilliseconds < 1500)
                 {
@@ -309,7 +309,7 @@ namespace Kadr
         [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     }
 
-    /// <summary>Petite pilule flottante sous la zone (absente des captures), pour suivre une opération.</summary>
+    /// <summary>Small floating pill under the area (absent from captures), to follow an operation.</summary>
     public sealed class FloatingPill : Window
     {
         readonly TextBlock _title, _detail;
@@ -370,7 +370,7 @@ namespace Kadr
         public void SetTitle(string t) => _title.Text = t;
         public void SetDetail(string t) => _detail.Text = t;
 
-        /// <summary>Sous la zone, centrée ; au-dessus s'il n'y a pas la place ; dans la zone en dernier recours.</summary>
+        /// <summary>Under the area, centered; above if there is no room; inside the area as a last resort.</summary>
         void Place()
         {
             double k = VisualTreeHelper.GetDpi(this).DpiScaleX;

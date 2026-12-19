@@ -9,7 +9,7 @@ namespace Kadr
 {
     public static class Paths
     {
-        /// <summary>Dossier de remplacement (autotest) : rien n'est écrit dans les dossiers de l'utilisateur.</summary>
+        /// <summary>Replacement folder (self-test): nothing is written to the user's folders.</summary>
         public static string Override { get; set; }
 
         public static string HistoryDir => Override != null ? Path.Combine(Override, "history") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Kadr");
@@ -41,7 +41,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Identifiants des raccourcis globaux (clés de AppSettings.Hotkeys).</summary>
+    /// <summary>Ids of the global shortcuts (keys of AppSettings.Hotkeys).</summary>
     public static class HotkeyIds
     {
         public const string Region = "capture.zone";
@@ -80,57 +80,68 @@ namespace Kadr
         public int Thickness { get; set; } = 1;
         public bool KeepHistory { get; set; } = true;
         public bool FirstRunDone { get; set; }
-        /// <summary>Au survol, la fenêtre sous la souris est proposée (un clic la capture).</summary>
+        /// <summary>On hover, the window under the mouse is offered (a click captures it).</summary>
         public bool AutoDetectWindows { get; set; } = true;
-        /// <summary>Trait autour de la zone choisie ; sans lui, seules les poignées restent visibles.</summary>
+        /// <summary>Border around the chosen area; without it, only the handles stay visible.</summary>
         public bool ShowSelectionBorder { get; set; } = true;
-        /// <summary>Grandes lignes horizontale et verticale qui suivent la souris pendant le tracé de la zone.</summary>
+        /// <summary>Long horizontal and vertical lines following the mouse while the area is drawn.</summary>
         public bool ShowCrosshair { get; set; } = true;
-        /// <summary>Après un enregistrement : "edit" (montage), "save" (enregistrer) ou "copy" (copier sans enregistrer).</summary>
+        /// <summary>After a recording: "edit" (editor), "save" or "copy" (copy without saving).</summary>
         public string AfterRecording { get; set; } = "edit";
-        /// <summary>Couleurs choisies à la roue, au code ou à la pipette (les plus récentes d'abord).</summary>
+        /// <summary>Check on GitHub for a newer version (once, when Kadr starts with the PC).</summary>
+        public bool CheckUpdates { get; set; } = true;
+        /// <summary>Version the user chose to skip ("0.4.2").</summary>
+        public string SkippedVersion { get; set; } = "";
+        /// <summary>Version of the last run: a completed update is announced at the next startup.</summary>
+        public string LastRunVersion { get; set; } = "";
+        /// <summary>File name template (see FileNames) and {type} words.</summary>
+        public string FileNameTemplate { get; set; } = FileNames.DefaultTemplate;
+        public string NamePhoto { get; set; } = "Photo";
+        public string NameVideo { get; set; } = "Vidéo";
+        public string NameGif { get; set; } = "GIF";
+        /// <summary>Colors picked with the wheel, the code or the eyedropper (most recent first).</summary>
         public List<string> CustomColors { get; set; } = new List<string>();
 
-        // ---- Apparence : "auto" (comme Windows), "light", "dark" ; accent : "kadr", "windows" ou #RRGGBB
+        // ---- Appearance: "auto" (like Windows), "light", "dark"; accent: "kadr", "windows" or #RRGGBB
         public string ThemeMode { get; set; } = "auto";
         public string Accent { get; set; } = "kadr";
 
         // ---- Raccourcis
         public Dictionary<string, string> Hotkeys { get; set; } = HotkeyIds.Defaults();
-        /// <summary>Kadr passe devant les autres applis (ShareX, Lightshot…) pour la touche Impr. écran.</summary>
+        /// <summary>Kadr goes before other apps (ShareX, Lightshot…) for the Print Screen key.</summary>
         public bool ForcePrintScreen { get; set; } = true;
-        /// <summary>Win+Maj+S ouvre Kadr au lieu de l'Outil Capture de Windows.</summary>
+        /// <summary>Win+Shift+S opens Kadr instead of the Windows Snipping Tool.</summary>
         public bool ReplaceWinShiftS { get; set; } = true;
 
         // ---- Recettes
         public List<Recipe> Recipes { get; set; } = Recipe.Defaults();
         public string EnterRecipe { get; set; } = "copier";
 
-        // ---- Masquage automatique des infos sensibles, avant chaque copie (Entrée, Ctrl+C)
+        // ---- Automatic masking of sensitive info, before each copy (Enter, Ctrl+C)
         public bool RedactOnCopy { get; set; } = true;
         public bool RedactEmails { get; set; } = true;
         public bool RedactKeys { get; set; } = true;
         public bool RedactCards { get; set; } = true;
         public bool RedactIban { get; set; } = true;
         public bool RedactPhones { get; set; } = true;
-        /// <summary>Identité : n° de sécurité sociale, date de naissance, adresse, identifiants de connexion.</summary>
+        /// <summary>Identity: social security number, birth date, address, login ids.</summary>
         public bool RedactIdentity { get; set; } = true;
 
         // ---- Enregistrement
         public int VideoFps { get; set; } = 30;
         public int GifFps { get; set; } = 15;
         public bool RecordCursor { get; set; } = true;
-        /// <summary>Un cercle à chaque clic dans les vidéos et GIF.</summary>
+        /// <summary>A ring at each click in videos and GIFs.</summary>
         public bool RecordClicks { get; set; } = true;
-        /// <summary>Les raccourcis (Ctrl+C, Entrée…) en bas des vidéos et GIF ; jamais les lettres tapées seules.</summary>
+        /// <summary>Shortcuts (Ctrl+C, Enter…) at the bottom of videos and GIFs; never letters typed alone.</summary>
         public bool RecordKeys { get; set; } = true;
-        /// <summary>Défilement : "lent", "normal", "rapide".</summary>
+        /// <summary>Scrolling: "lent", "normal", "rapide".</summary>
         public string ScrollSpeed { get; set; } = "normal";
 
-        /// <summary>Version du format des réglages (pour adapter ceux d'une version précédente).</summary>
+        /// <summary>Settings format version (to adapt those of a previous version).</summary>
         public int SchemaVersion { get; set; }
 
-        /// <summary>Dernier passage de l'installateur dont les choix ont été repris (voir App.ApplySetupChoices).</summary>
+        /// <summary>Last installer run whose choices were applied (see App.ApplySetupChoices).</summary>
         public string SetupStamp { get; set; } = "";
 
         public Color GetColor()
@@ -147,7 +158,7 @@ namespace Kadr
 
         public Recipe FindRecipe(string id) => Recipes?.FirstOrDefault(r => r.Id == id);
 
-        /// <summary>Complète un fichier de réglages plus ancien (v0.1) avec les valeurs par défaut de cette version.</summary>
+        /// <summary>Completes an older settings file (v0.1) with the defaults of this version.</summary>
         void Normalize()
         {
             Hotkeys ??= new Dictionary<string, string>();
@@ -157,13 +168,13 @@ namespace Kadr
             foreach (var r in Recipes)
             {
                 r.Steps ??= new List<string>();
-                r.Steps.RemoveAll(st => !RecipeSteps.All.Any(a => a.Id == st)); // étape qui n'existe plus
+                r.Steps.RemoveAll(st => !RecipeSteps.All.Any(a => a.Id == st)); // step that no longer exists
             }
             if (FindRecipe(EnterRecipe) == null) EnterRecipe = Recipes[0].Id;
             CustomColors ??= new List<string>();
             if (SchemaVersion < 2)
             {
-                // 0.2.1 : téléphones masqués par défaut, Win+Maj+S suit « Impr. écran ouvre toujours Kadr »
+                // 0.2.1: phone numbers masked by default, Win+Shift+S follows "Print Screen always opens Kadr"
                 RedactPhones = true;
                 RedactIdentity = true;
                 ReplaceWinShiftS = ForcePrintScreen;
@@ -174,6 +185,10 @@ namespace Kadr
             VideoFps = VideoFps >= 50 ? 60 : 30;
             GifFps = Math.Clamp(GifFps, 5, 30);
             if (AfterRecording != "save" && AfterRecording != "copy") AfterRecording = "edit";
+            if (string.IsNullOrWhiteSpace(FileNameTemplate)) FileNameTemplate = FileNames.DefaultTemplate;
+            NamePhoto ??= "Photo";
+            NameVideo ??= "Vidéo";
+            NameGif ??= "GIF";
         }
 
         public static AppSettings Load()

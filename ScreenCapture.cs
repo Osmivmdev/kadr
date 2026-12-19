@@ -6,20 +6,20 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    /// <summary>Une photo figée de tous les écrans, en pixels physiques.</summary>
+    /// <summary>A frozen picture of every monitor, in physical pixels.</summary>
     public sealed class CaptureResult
     {
         public BitmapSource Image;
         public byte[] Pixels;
         public int Stride;
-        public int OriginX, OriginY;   // coin haut-gauche du bureau virtuel
+        public int OriginX, OriginY;   // top-left corner of the virtual desktop
         public int Width, Height;
-        /// <summary>Fenêtres visibles, de la plus haute à la plus basse, en coordonnées relatives à l'image.</summary>
+        /// <summary>Visible windows, from topmost to bottommost, in coordinates relative to the image.</summary>
         public readonly List<Int32Rect> Windows = new List<Int32Rect>();
-        /// <summary>Écrans, en coordonnées relatives à l'image.</summary>
+        /// <summary>Monitors, in coordinates relative to the image.</summary>
         public readonly List<Int32Rect> Monitors = new List<Int32Rect>();
         public DateTime Time;
-        /// <summary>Durées mesurées (ms) : inventaire des écrans et fenêtres, copie des pixels.</summary>
+        /// <summary>Measured durations (ms): inventory of monitors and windows, pixel copy.</summary>
         public long EnumMs, BlitMs;
 
         public Rect Bounds => new Rect(0, 0, Width, Height);
@@ -35,7 +35,7 @@ namespace Kadr
         {
             foreach (var m in Monitors)
                 if (px.X >= m.X && px.X < m.X + m.Width && px.Y >= m.Y && px.Y < m.Y + m.Height) return m;
-            // Point hors écran (zone morte du bureau virtuel) : écran le plus proche
+            // Point off screen (dead zone of the virtual desktop): nearest monitor
             Int32Rect best = Monitors.Count > 0 ? Monitors[0] : new Int32Rect(0, 0, Width, Height);
             double bestDist = double.MaxValue;
             foreach (var m in Monitors)
@@ -50,8 +50,8 @@ namespace Kadr
 
     public static class ScreenCapture
     {
-        /// <summary>Capture tout le bureau virtuel (tous les écrans) en une seule copie GDI.</summary>
-        /// <param name="captureBlt">CAPTUREBLT : inutile depuis que le bureau est composé par DWM, et nettement plus lent.</param>
+        /// <summary>Captures the whole virtual desktop (every monitor) in a single GDI copy.</summary>
+        /// <param name="captureBlt">CAPTUREBLT: useless since the desktop is composed by DWM, and much slower.</param>
         public static CaptureResult Capture(bool captureBlt = false)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();

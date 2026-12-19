@@ -15,18 +15,18 @@ namespace Kadr
 {
     public enum RecordKind { Video, Gif }
 
-    /// <summary>Destination des images enregistrées (MP4 ou GIF).</summary>
+    /// <summary>Destination of the recorded frames (MP4 or GIF).</summary>
     public interface IFrameSink
     {
-        /// <summary>Faux si l'encodeur est en retard (l'image est alors sautée).</summary>
+        /// <summary>False if the encoder is behind (the frame is then skipped).</summary>
         bool Add(byte[] bgra, long timeMs);
         Task FinishAsync(long endTimeMs);
         void Abort();
     }
 
     /// <summary>
-    /// Vidéo MP4 (H.264) avec l'encodeur de Windows (matériel quand il existe), par Media Foundation :
-    /// les images sont encodées au fil de l'eau sur un fil à part.
+    /// MP4 video (H.264) with the Windows encoder (hardware when available), through Media Foundation:
+    /// frames are encoded on the fly on a separate thread.
     /// </summary>
     public sealed class Mp4Sink : IFrameSink
     {
@@ -48,11 +48,11 @@ namespace Kadr
                 }
                 if (!_abort) video.Finish(_end);
             });
-            // Une panne de l'encodeur doit se voir tout de suite dans le journal, pas seulement à l'arrêt.
+            // An encoder failure must show in the log right away, not only when recording stops.
             _worker.ContinueWith(t => Log.Write("Encodeur vidéo en échec : " + t.Exception?.GetBaseException()), TaskContinuationOptions.OnlyOnFaulted);
         }
 
-        /// <summary>L'encodeur a échoué (le fichier ne pourra pas être écrit).</summary>
+        /// <summary>The encoder failed (the file cannot be written).</summary>
         public bool Failed => _worker.IsFaulted;
 
         public bool Add(byte[] bgra, long timeMs) => !_queue.IsAddingCompleted && !_worker.IsFaulted && _queue.TryAdd((bgra, timeMs));
@@ -72,7 +72,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>GIF animé, encodé au fil de l'eau sur un fil à part.</summary>
+    /// <summary>Animated GIF, encoded on the fly on a separate thread.</summary>
     public sealed class GifSink : IFrameSink
     {
         readonly BlockingCollection<(byte[] Data, long Time)> _queue = new BlockingCollection<(byte[], long)>(6);
@@ -108,7 +108,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Enregistrement d'une zone de l'écran : cadre pointillé, barre de contrôle, capture régulière.</summary>
+    /// <summary>Recording of a screen area: dashed frame, control bar, regular capture.</summary>
     public sealed class Recorder
     {
         public static Recorder Current { get; private set; }
@@ -121,7 +121,7 @@ namespace Kadr
         readonly Stopwatch _clock = new Stopwatch();
         readonly ZoneFrame _frame;
         readonly PreviewCollector _preview = new PreviewCollector();
-        /// <summary>Clics et raccourcis dessinés dans les images (selon les réglages).</summary>
+        /// <summary>Clicks and shortcuts drawn into the frames (depending on the settings).</summary>
         InputOverlay _input;
         int _fps;
         readonly FloatingPill _bar;
@@ -135,11 +135,12 @@ namespace Kadr
         {
             _kind = kind;
             _s = s;
-            // H.264 demande des dimensions paires
+            // H.264 requires even dimensions
             _zone = kind == RecordKind.Video ? new Int32Rect(zone.X, zone.Y, Math.Max(2, zone.Width & ~1), Math.Max(2, zone.Height & ~1)) : zone;
-            string name = ImageActions.DefaultName(DateTime.Now) + (kind == RecordKind.Video ? ".mp4" : ".gif");
-            // Dossier temporaire : rien n'arrive dans les vidéos tant que l'utilisateur ne l'a pas choisi
-            _path = System.IO.Path.Combine(ClipActions.TempDir, name);
+            string name = FileNames.For(kind == RecordKind.Video ? MediaKind.Video : MediaKind.Gif, DateTime.Now);
+            // Temporary folder: nothing reaches the videos until the user chooses so
+            Directory.CreateDirectory(ClipActions.TempDir);
+            _path = FileNames.Unique(ClipActions.TempDir, name, kind == RecordKind.Video ? ".mp4" : ".gif");
             _preview.Size(_zone.Width, _zone.Height);
             _sink = kind == RecordKind.Video ? new Mp4Sink(_path, _zone.Width, _zone.Height, s.VideoFps) : new GifSink(_path, _zone.Width, _zone.Height);
 
@@ -162,7 +163,7 @@ namespace Kadr
         {
             if (icon == null)
             {
-                // Bouton principal : carré rouge + « Terminer »
+                // Main button: red square + "Terminer"
                 var sq = new Rectangle { Width = 10, Height = 10, RadiusX = 2.5, RadiusY = 2.5, Fill = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
                 var sp = new StackPanel { Orientation = Orientation.Horizontal };
                 sp.Children.Add(sq);
@@ -177,7 +178,7 @@ namespace Kadr
             return b;
         }
 
-        /// <summary>Pour les essais : les clics et touches de l'enregistrement en cours.</summary>
+        /// <summary>For the tests: the clicks and keys of the current recording.</summary>
         internal InputOverlay Input => _input;
 
         internal TimeSpan Elapsed => TimeSpan.FromMilliseconds(Math.Max(0, _clock.ElapsedMilliseconds - _pausedMs - (_paused ? _clock.ElapsedMilliseconds - _pauseStart : 0)));
@@ -231,7 +232,7 @@ namespace Kadr
                 _input?.Draw(px, _zone.Width, _zone.Height);
                 if (_sink.Add(px, now)) { _frames++; _preview.Add(px, now); } else _dropped++;
                 next += (long)interval;
-                if (next < now - interval * 3) next = now; // retard : on ne rattrape pas
+                if (next < now - interval * 3) next = now; // behind: do not catch up
             }
         }
 
@@ -274,7 +275,7 @@ namespace Kadr
             }
         }
 
-        /// <summary>Pour les essais : fichier écrit (null en cas d'échec), images, durée en ms.</summary>
+        /// <summary>For the tests: file written (null on failure), frames, duration in ms.</summary>
         internal static event Action<string, int, long> Finished;
         internal static bool ShowResult = true;
 
@@ -296,7 +297,7 @@ namespace Kadr
         public static string FormatSize(long bytes) => bytes >= 1 << 20 ? $"{bytes / 1048576.0:0.0} Mo" : $"{Math.Max(1, bytes / 1024)} Ko";
     }
 
-    /// <summary>Cadre pointillé autour de la zone enregistrée : traversé par les clics, absent de l'enregistrement.</summary>
+    /// <summary>Dashed frame around the recorded area: click-through, absent from the recording.</summary>
     sealed class ZoneFrame : Window
     {
         readonly Int32Rect _zone;

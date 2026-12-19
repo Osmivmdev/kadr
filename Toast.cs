@@ -9,13 +9,13 @@ using System.Windows.Threading;
 
 namespace Kadr
 {
-    /// <summary>Notification « style Mac » en haut à droite : glisse, puis disparaît seule.</summary>
+    /// <summary>"Mac-style" notification at the top right: slides in, then disappears on its own.</summary>
     public static class Toast
     {
         static Window _current;
         static DispatcherTimer _timer;
 
-        /// <summary>Pour l'autotest : dernière notification construite (rendue hors écran).</summary>
+        /// <summary>For the self-test: last notification built (rendered off screen).</summary>
         internal static FrameworkElement LastCard;
         internal static bool Silent;
 
@@ -115,7 +115,7 @@ namespace Kadr
             return card;
         }
 
-        /// <summary>L'icône de Kadr : viseur blanc sur une tuile arrondie aux couleurs de l'accent.</summary>
+        /// <summary>Kadr's icon: white viewfinder on a rounded tile in the accent colors.</summary>
         public static FrameworkElement AppMark(double size)
         {
             var accent = Theme.AccentColor;

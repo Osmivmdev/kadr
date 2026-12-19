@@ -13,9 +13,9 @@ using Microsoft.Win32;
 namespace KadrSetup
 {
     /// <summary>
-    /// Autotest de l'installateur, dans un bac à sable : dossiers de test et clé de registre
-    /// HKCU\Software\KadrSetupSelfTest. Ne touche ni au Kadr installé, ni aux réglages Windows,
-    /// ni au Kadr en cours d'exécution, ni aux autres applis installées.
+    /// Installer self-test, in a sandbox: test folders and the registry key
+    /// HKCU\Software\KadrSetupSelfTest. Touches neither the installed Kadr, nor the Windows settings,
+    /// nor the running Kadr, nor other installed apps.
     /// </summary>
     static class SelfTest
     {
@@ -46,11 +46,11 @@ namespace KadrSetup
                     : $"Paquet de Kadr dans l'installateur : {payload.FileCount} fichiers, {Engine.FormatSize(payload.UncompressedSize)} une fois installé, {Engine.FormatSize(payload.Length)} compressé");
                 if (payload == null) return Finish(dir, report, failures);
 
-                // Réglage Windows de départ : Impr. écran ouvre l'Outil Capture (valeur 1)
+                // Starting Windows setting: Print Screen opens the Snipping Tool (value 1)
                 using (var kb = t.UserRoot.CreateSubKey(Engine.KeyboardSubKey))
                     kb.SetValue(Engine.PrintScreenValue, 1, RegistryValueKind.DWord);
 
-                // ---------------------------------------------------------- 1. Première installation
+                // ---------------------------------------------------------- 1. First installation
                 report.AppendLine().AppendLine("1. Première installation");
                 Check(Engine.FindExisting(t) == null, "Aucune installation trouvée au départ");
                 string app = Path.Combine(sandbox, "Programmes", "Kadr");
@@ -105,7 +105,7 @@ namespace KadrSetup
                 var found = Engine.FindExisting(t);
                 Check(found?.Dir == app && found.Version == Engine.Version, "L'installation est retrouvée (dossier et version)");
 
-                // ---------------------------------------------------------- 2. Kadr installé démarre
+                // ---------------------------------------------------------- 2. Installed Kadr starts
                 report.AppendLine().AppendLine("2. Kadr installé (il s'appuie sur le .NET 10 de Microsoft)");
                 string kadrTest = Path.Combine(dir, "autotest-kadr-installe");
                 clock.Restart();
@@ -116,7 +116,7 @@ namespace KadrSetup
                     Check(exited && p.ExitCode == 0, $"Kadr.exe installé réussit son propre autotest ({clock.Elapsed.TotalSeconds:0.0} s)");
                 }
 
-                // ---------------------------------------------------------- 3. Mise à jour (jamais une seconde installation)
+                // ---------------------------------------------------------- 3. Update (never a second installation)
                 report.AppendLine().AppendLine("3. Mise à jour d'une version plus ancienne, au même endroit");
                 using (var k = t.UserRoot.OpenSubKey(Engine.UninstallSubKey, true)) k.SetValue("DisplayVersion", "0.1.0");
                 var older = Engine.FindExisting(t);
@@ -126,7 +126,7 @@ namespace KadrSetup
                 File.AppendAllText(Path.Combine(app, Engine.ManifestName), "ancienne-version.dll\r\n");
                 var choices = Engine.ReadChoices(t, older);
                 Check(choices.MakeDefault && choices.StartWithWindows && choices.DesktopShortcut, "Les choix précédents sont repris");
-                // Mise à jour express : même dossier, Kadr garde ses réglages
+                // Express update: same folder, Kadr keeps its settings
                 Engine.Install(new InstallOptions { Dir = older.Dir, MakeDefault = true, StartWithWindows = true, DesktopShortcut = false, WriteChoices = false },
                                t, payload, null, App.ExePath, ChildMode.Never);
                 Check(!File.Exists(stale), "Fichier de l'ancienne version retiré");
@@ -141,8 +141,8 @@ namespace KadrSetup
                     Check((s?.GetValue("ChoicesStamp") as string) == stamp1, "Mise à jour express : l'apparence choisie dans Kadr n'est pas écrasée");
                 Check(!File.Exists(Path.Combine(t.Desktop, Engine.ShortcutName)), "Raccourci du Bureau retiré (case décochée)");
 
-                // Entrée de Paramètres > Applications effacée, et une autre entrée orpheline (dossier supprimé à la main) :
-                // l'installation est quand même retrouvée grâce au dossier noté par l'installateur.
+                // Settings > Apps entry deleted, plus another orphan entry (folder deleted by hand):
+                // the installation is still found thanks to the folder recorded by the installer.
                 t.UserRoot.DeleteSubKeyTree(Engine.UninstallSubKey, false);
                 using (var k = t.MachineRoot.CreateSubKey(Engine.UninstallSubKey)) k.SetValue("InstallLocation", Path.Combine(sandbox, "dossier-disparu"));
                 var recovered = Engine.FindExisting(t);
@@ -152,7 +152,7 @@ namespace KadrSetup
                 Engine.Install(new InstallOptions { Dir = recovered.Dir, MakeDefault = true, StartWithWindows = true, WriteChoices = false }, t, payload, null, App.ExePath, ChildMode.Never);
                 using (var k = t.UserRoot.OpenSubKey(Engine.UninstallSubKey)) Check(k != null, "… et son entrée dans Paramètres > Applications est recréée");
 
-                // ---------------------------------------------------------- 4. Désinstallation
+                // ---------------------------------------------------------- 4. Uninstall
                 report.AppendLine().AppendLine("4. Désinstallation (réglages gardés)");
                 Directory.CreateDirectory(t.RoamingData);
                 File.WriteAllText(Path.Combine(t.RoamingData, "settings.json"), "{ \"ThemeMode\": \"dark\", \"Accent\": \"#30B455\" }");
@@ -169,7 +169,7 @@ namespace KadrSetup
                 Check(File.Exists(Path.Combine(t.RoamingData, "settings.json")), "Réglages de l'utilisateur gardés");
                 Check(Engine.FindExisting(t) == null, "Plus aucune installation trouvée");
 
-                // ---------------------------------------------------------- 5. Processus séparés
+                // ---------------------------------------------------------- 5. Separate processes
                 report.AppendLine().AppendLine("5. Étapes dans un processus séparé (le chemin des droits administrateur) et vrai désinstalleur");
                 string app2 = Path.Combine(sandbox, "Programmes 2", "Kadr");
                 Engine.Install(new InstallOptions { Dir = app2, MakeDefault = false, StartWithWindows = false }, t, payload, null, App.ExePath, ChildMode.PlainForTest);
@@ -202,7 +202,7 @@ namespace KadrSetup
                 Check(!Directory.Exists(t.RoamingData), "Réglages supprimés (option cochée)");
                 using (var k = t.UserRoot.OpenSubKey(Engine.UninstallSubKey)) Check(k == null, "Entrée retirée de Paramètres > Applications");
 
-                // ---------------------------------------------------------- 6. Dossier partagé
+                // ---------------------------------------------------------- 6. Shared folder
                 report.AppendLine().AppendLine("6. Installation dans un dossier qui contient déjà des fichiers");
                 string shared = Path.Combine(sandbox, "Outils");
                 Directory.CreateDirectory(Path.Combine(shared, "mes-scripts"));
@@ -234,7 +234,7 @@ namespace KadrSetup
                       "Son propre programme de désinstallation est lancé, puis l'appli a bien disparu de la liste");
                 Check(Engine.FindCompetitors(t).Select(c => c.Name).SequenceEqual(new[] { "Lightshot" }), "Lightshot, non choisi, reste installé");
 
-                // ---------------------------------------------------------- 8. Règles sur le dossier
+                // ---------------------------------------------------------- 8. Folder rules
                 report.AppendLine().AppendLine("8. Contrôle du dossier choisi");
                 long need = payload.UncompressedSize;
                 Check(Engine.ValidateDir(@"C:\", need, out _) != null, "Refuse la racine d'un disque");
@@ -263,7 +263,7 @@ namespace KadrSetup
                 Check(payload.FileCount < 40 && payload.UncompressedSize < (25L << 20),
                       $"Paquet léger : {payload.FileCount} fichiers, {Engine.FormatSize(payload.UncompressedSize)} installés");
 
-                // ---------------------------------------------------------- 9. Écrans
+                // ---------------------------------------------------------- 9. Screens
                 report.AppendLine().AppendLine("9. Écrans de l'assistant (rendus hors écran)");
                 var (shots, notes) = RenderScreens(dir, t, payload, sandbox);
                 foreach (var n in notes) Check(n.Ok, n.What);
@@ -302,7 +302,7 @@ namespace KadrSetup
             return failures == 0 ? 0 : 1;
         }
 
-        // ------------------------------------------------------------------ Captures des écrans
+        // ------------------------------------------------------------------ Screen captures
 
         static (int Count, List<(bool Ok, string What)> Notes) RenderScreens(string dir, Target t, Payload payload, string sandbox)
         {
@@ -323,7 +323,7 @@ namespace KadrSetup
                 count++;
             }
 
-            // Première installation (une appli concurrente, Lightshot, est encore « installée » dans le bac à sable)
+            // First installation (a competing app, Lightshot, is still "installed" in the sandbox)
             var install = new MainWindow(SetupMode.Install, t, payload);
             notes.Add((install.Flow.SequenceEqual(new[] { SetupPage.Welcome, SetupPage.Location, SetupPage.Options, SetupPage.Apps, SetupPage.Progress, SetupPage.Done }),
                        "Première installation : Introduction, Destination, Réglages, Autres applis, Installation, Résumé"));
@@ -343,7 +343,7 @@ namespace KadrSetup
             install.PreviewDone(true);
             Save(install, "ecran-6-resume.png");
 
-            // PC sans .NET 10 : l'introduction l'annonce (téléchargé chez Microsoft pendant l'installation)
+            // PC without .NET 10: the introduction says so (downloaded from Microsoft during the installation)
             Runtime.Override = false;
             var noRuntime = new MainWindow(SetupMode.Install, t, payload);
             notes.Add((noRuntime.RuntimeBanner.Visibility == Visibility.Visible && noRuntime.RuntimeText.Text.Contains("Microsoft"),
@@ -355,7 +355,7 @@ namespace KadrSetup
             var withRuntime = new MainWindow(SetupMode.Install, t, payload);
             notes.Add((withRuntime.RuntimeBanner.Visibility != Visibility.Visible, "Avec .NET 10 déjà là : rien à télécharger, pas d'annonce"));
 
-            // Mise à jour : Kadr 0.1.0 déjà installé
+            // Update: Kadr 0.1.0 already installed
             string old = Path.Combine(sandbox, "ancien", "Kadr");
             Directory.CreateDirectory(old);
             File.WriteAllText(Path.Combine(old, Engine.ExeName), "exe de test");
@@ -381,7 +381,7 @@ namespace KadrSetup
             var uninstall = new MainWindow(SetupMode.Uninstall, t, null, Engine.DefaultDir, false);
             Save(uninstall, "ecran-7-desinstallation.png", keep: false);
 
-            // Planche : 2 colonnes, à taille réelle
+            // Contact sheet: 2 columns, actual size
             const double gap = 28;
             int cols = 2, rows = (shots.Count + 1) / 2;
             double sheetW = cols * W + (cols + 1) * gap, sheetH = rows * H + (rows + 1) * gap;

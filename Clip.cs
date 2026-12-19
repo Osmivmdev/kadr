@@ -9,21 +9,21 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    /// <summary>Une vidéo ou un GIF qui vient d'être enregistré, encore dans le dossier temporaire.</summary>
+    /// <summary>A video or GIF that has just been recorded, still in the temporary folder.</summary>
     public sealed class RecordedClip
     {
         public string Path;
         public RecordKind Kind;
         public int Width, Height, Fps;
         public long DurationMs;
-        /// <summary>Images réduites pour l'aperçu et la frise (instant en ms, image).</summary>
+        /// <summary>Downscaled frames for the preview and the filmstrip (time in ms, image).</summary>
         public List<(long Time, BitmapSource Image)> Preview = new List<(long, BitmapSource)>();
 
         public bool IsVideo => Kind == RecordKind.Video;
         public string Extension => IsVideo ? ".mp4" : ".gif";
         public string Noun => IsVideo ? "vidéo" : "GIF";
 
-        /// <summary>Image d'aperçu affichée à l'instant donné.</summary>
+        /// <summary>Preview frame shown at the given time.</summary>
         public BitmapSource FrameAt(long timeMs)
         {
             if (Preview.Count == 0) return null;
@@ -36,7 +36,7 @@ namespace Kadr
             return Preview[lo].Image;
         }
 
-        /// <summary>Lit un fichier déjà écrit (essais, ou si l'enregistreur n'a pas gardé d'aperçu).</summary>
+        /// <summary>Reads a file already written (tests, or when the recorder kept no preview).</summary>
         public static RecordedClip FromFile(string path, int fps = 30)
         {
             var clip = new RecordedClip { Path = path, Fps = fps, Kind = path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ? RecordKind.Video : RecordKind.Gif };
@@ -65,8 +65,8 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Garde une version réduite de chaque image pour l'aperçu du montage, sans dépasser un budget de mémoire :
-    /// au-delà, une image sur deux est oubliée (l'aperçu devient moins fluide, jamais plus lourd).
+    /// Keeps a downscaled copy of each frame for the editor preview, within a memory budget:
+    /// beyond it, every other frame is dropped (the preview gets less smooth, never heavier).
     /// </summary>
     public sealed class PreviewCollector
     {
@@ -89,7 +89,7 @@ namespace Kadr
         public void Add(byte[] bgra, long timeMs)
         {
             if (_seen++ % _step != 0) return;
-            // Réduction au plus proche voisin, pixel par pixel (4 octets d'un coup) : rapide, sur le fil de capture
+            // Nearest-neighbor downscale, pixel by pixel (4 bytes at a time): fast, on the capture thread
             var small = new byte[_pw * _ph * 4];
             var src = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bgra.AsSpan());
             var dst = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(small.AsSpan());
@@ -121,10 +121,10 @@ namespace Kadr
         }
     }
 
-    /// <summary>Découpe, enregistrement, copie ou suppression d'un enregistrement.</summary>
+    /// <summary>Trimming, saving, copying or deleting a recording.</summary>
     public static class ClipActions
     {
-        /// <summary>Dossier des enregistrements pas encore enregistrés (et des copies) : vidé au démarrage de Kadr.</summary>
+        /// <summary>Folder of recordings not saved yet (and of copies): emptied when Kadr starts.</summary>
         public static string TempDir => System.IO.Path.Combine(Paths.Override ?? System.IO.Path.GetTempPath(), "Kadr-enregistrements");
 
         public static void CleanTemp()
@@ -138,7 +138,7 @@ namespace Kadr
             catch (Exception ex) { Log.Write("Nettoyage des enregistrements temporaires : " + ex.Message); }
         }
 
-        /// <summary>Nouvel enregistrement : ce que les Réglages demandent (montage, enregistrer, copier).</summary>
+        /// <summary>New recording: what the Settings ask for (editor, save, copy).</summary>
         public static void Handle(RecordedClip clip, AppSettings s)
         {
             switch (s.AfterRecording)
@@ -160,7 +160,8 @@ namespace Kadr
             try
             {
                 Directory.CreateDirectory(Paths.RecordDir);
-                string name = System.IO.Path.GetFileNameWithoutExtension(clip.Path);
+                // Without the possible "(2)" from the temporary folder: it is computed again in the videos folder
+                string name = System.Text.RegularExpressions.Regex.Replace(System.IO.Path.GetFileNameWithoutExtension(clip.Path), @" \(\d+\)$", "");
                 string dest = Unique(Paths.RecordDir, name, clip.Extension);
                 await ExportAsync(clip, startMs, endMs, dest, move: true);
                 string folder = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(dest));
@@ -177,7 +178,7 @@ namespace Kadr
             }
         }
 
-        /// <summary>Copie le clip (ou l'extrait) sans l'enregistrer dans le dossier des vidéos.</summary>
+        /// <summary>Copies the clip (or the excerpt) without saving it to the videos folder.</summary>
         public static async Task<string> CopyAsync(RecordedClip clip, long startMs, long endMs)
         {
             try
@@ -210,7 +211,7 @@ namespace Kadr
 
         static bool IsWhole(RecordedClip clip, long startMs, long endMs) => startMs <= 0 && endMs >= clip.DurationMs - 1;
 
-        /// <summary>Écrit l'extrait voulu dans dest (le fichier entier est simplement déplacé ou copié).</summary>
+        /// <summary>Writes the wanted excerpt to dest (the whole file is simply moved or copied).</summary>
         public static async Task ExportAsync(RecordedClip clip, long startMs, long endMs, string dest, bool move)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(dest));
@@ -226,8 +227,8 @@ namespace Kadr
         }
 
         /// <summary>
-        /// Garde l'extrait [début, fin[ d'une vidéo : décodée puis réencodée par Windows (H.264, matériel quand il
-        /// existe). La première image est celle affichée au début de l'extrait.
+        /// Keeps the excerpt [start, end[ of a video: decoded then re-encoded by Windows (H.264, hardware when
+        /// available). The first frame is the one shown at the start of the excerpt.
         /// </summary>
         public static Task TrimVideoAsync(RecordedClip clip, long startMs, long endMs, string dest) => Task.Run(() =>
         {
@@ -258,7 +259,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Lit un GIF image par image, images recomposées en entier (BGRA), avec leur instant.</summary>
+    /// <summary>Reads a GIF frame by frame, fully composited frames (BGRA), with their time.</summary>
     public sealed class GifReader : IDisposable
     {
         readonly FileStream _fs;
@@ -326,7 +327,7 @@ namespace Kadr
             DurationMs = t;
         }
 
-        /// <summary>Garde l'extrait [début, fin[ d'un GIF : la première image est celle affichée au début.</summary>
+        /// <summary>Keeps the excerpt [start, end[ of a GIF: the first frame is the one shown at the start.</summary>
         public static void Trim(string src, string dest, long startMs, long endMs)
         {
             using var reader = new GifReader(src);

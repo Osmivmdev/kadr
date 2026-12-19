@@ -10,8 +10,8 @@ using System.Windows.Media.Imaging;
 namespace Kadr
 {
     /// <summary>
-    /// Fenêtre plein écran qui recouvre tous les écrans avec l'image figée.
-    /// Elle est créée une seule fois puis réutilisée : l'ouvrir ne coûte que l'affichage.
+    /// Full-screen window covering every monitor with the frozen image.
+    /// It is created once and reused: opening it only costs the display.
     /// </summary>
     public sealed class OverlayWindow : Window
     {
@@ -24,9 +24,9 @@ namespace Kadr
 
         public bool IsOpen { get; private set; }
 
-        /// <summary>Premier affichage : (durée totale depuis le raccourci, dont capture) en ms.</summary>
+        /// <summary>First display: (total time since the shortcut, of which capture) in ms.</summary>
         public event Action<long, long> Rendered;
-        /// <summary>L'overlay a été refermé (action terminée ou annulée).</summary>
+        /// <summary>The overlay was closed (action finished or cancelled).</summary>
         public event Action Finished;
 
         public OverlayWindow(AppSettings settings)
@@ -49,12 +49,12 @@ namespace Kadr
             PreviewKeyDown += (s, e) => _view?.HandleKey(e);
             Closing += (s, e) =>
             {
-                // Alt+F4 : on referme l'overlay sans détruire la fenêtre réutilisable.
+                // Alt+F4: closes the overlay without destroying the reusable window.
                 if (App.Current is App app && !app.IsQuitting) { e.Cancel = true; Finish(); }
             };
         }
 
-        /// <summary>Crée la fenêtre système sans l'afficher (au démarrage).</summary>
+        /// <summary>Creates the system window without showing it (at startup).</summary>
         public void Prepare() => new WindowInteropHelper(this).EnsureHandle();
 
         public void Open(CaptureResult cap, CaptureMode mode, Stopwatch sw, long captureMs, Recipe recipe = null)
@@ -77,10 +77,16 @@ namespace Kadr
             CompositionTarget.Rendering += OnFirstFrame;
             Show();
             Activate();
-            Native.SetForegroundWindow(new WindowInteropHelper(this).Handle);
+            _foreground = Native.ForceForeground(new WindowInteropHelper(this).Handle);
+            Activate();
             _view.Focus();
             Keyboard.Focus(_view);
         }
+
+        /// <summary>How the capture screen got the keyboard (null: Windows refused).</summary>
+        string _foreground;
+        internal string Foreground => _foreground;
+        internal OverlayView View => _view;
 
         void OnFirstFrame(object sender, EventArgs e)
         {
@@ -88,7 +94,7 @@ namespace Kadr
             if (!_waitingFirstFrame) return;
             _waitingFirstFrame = false;
             long total = _sw.ElapsedMilliseconds;
-            Log.Write($"Overlay affiché en {total} ms (dont capture {_captureMs} ms), {_cap.Width}×{_cap.Height}");
+            Log.Write($"Overlay affiché en {total} ms (dont capture {_captureMs} ms), {_cap.Width}×{_cap.Height}, mode {_view?.Mode}, clavier : {_foreground ?? "refusé par Windows"}");
             Rendered?.Invoke(total, _captureMs);
         }
 
@@ -106,10 +112,10 @@ namespace Kadr
             if (IsOpen) Dispatcher.BeginInvoke(new Action(PlaceOnVirtualScreen));
         }
 
-        /// <summary>Referme l'overlay sans action (utilisé par le test de latence).</summary>
+        /// <summary>Closes the overlay without any action (used by the latency test).</summary>
         public void Dismiss() => Finish();
 
-        /// <summary>Cache la fenêtre et libère la capture (la fenêtre reste prête pour la suivante).</summary>
+        /// <summary>Hides the window and releases the capture (the window stays ready for the next one).</summary>
         void Finish()
         {
             if (!IsOpen) return;
@@ -146,12 +152,12 @@ namespace Kadr
             _settings.LastW = screen.Width;
             _settings.LastH = screen.Height;
 
-            // Actions sur l'écran réel : on referme d'abord l'overlay.
+            // Actions on the real screen: close the overlay first.
             if (action == OverlayAction.Scroll || action == OverlayAction.Video || action == OverlayAction.Gif)
             {
                 _settings.Save();
                 Finish();
-                await System.Threading.Tasks.Task.Delay(150); // l'overlay doit avoir quitté l'écran
+                await System.Threading.Tasks.Task.Delay(150); // the overlay must have left the screen
                 if (action == OverlayAction.Scroll) await ScrollCapture.RunAsync(screen, _settings);
                 else Recorder.Start(screen, action == OverlayAction.Video ? RecordKind.Video : RecordKind.Gif, _settings);
                 return;
@@ -183,7 +189,7 @@ namespace Kadr
                 {
                     case OverlayAction.Copy:
                         await CaptureActions.CopyAsync(img, ctx, _settings);
-                        return; // l'historique est géré par CopyAsync
+                        return; // the history is handled by CopyAsync
                     case OverlayAction.Recipe:
                         if (recipe != null) await CaptureActions.RunRecipeAsync(recipe, img, ctx, _settings);
                         return;

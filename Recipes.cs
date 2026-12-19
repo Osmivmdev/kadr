@@ -11,17 +11,17 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    /// <summary>Une recette : des actions enchaînées automatiquement sur une capture.</summary>
+    /// <summary>A recipe: actions chained automatically on a capture.</summary>
     public sealed class Recipe
     {
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
         public List<string> Steps { get; set; } = new List<string>();
-        /// <summary>Raccourci global facultatif (forme enregistrée, ex. « Ctrl+Alt+1 »).</summary>
+        /// <summary>Optional global shortcut (stored form, e.g. "Ctrl+Alt+1").</summary>
         public string Hotkey { get; set; } = "";
-        /// <summary>Avec le raccourci : la recette se lance dès que la zone est tracée, sans passer par l'annotation.</summary>
+        /// <summary>With the shortcut: the recipe runs as soon as the area is drawn, skipping annotation.</summary>
         public bool Instant { get; set; } = true;
-        /// <summary>Dossier de l'étape « Enregistrer » (vide : Images\Kadr\Recettes).</summary>
+        /// <summary>Folder of the "Save" step (empty: Pictures\Kadr\Recettes).</summary>
         public string Folder { get; set; } = "";
 
         public static List<Recipe> Defaults() => new List<Recipe>
@@ -58,19 +58,19 @@ namespace Kadr
         public static string Icon(string id) => All.FirstOrDefault(a => a.Id == id).Icon ?? Icons.Wand;
     }
 
-    /// <summary>Où et quand la capture a été faite (pour épingler au bon endroit, nommer les fichiers).</summary>
+    /// <summary>Where and when the capture was made (to pin it in the right place, to name files).</summary>
     public sealed class CaptureContext
     {
         public DateTime Time = DateTime.Now;
         public int ScreenX, ScreenY;
     }
 
-    /// <summary>Actions sur une image terminée : recettes et copie. Tout reste sur le PC.</summary>
+    /// <summary>Actions on a finished image: recipes and copy. Everything stays on the PC.</summary>
     public static class CaptureActions
     {
         static AppSettings S => (Application.Current as App)?.Settings ?? new AppSettings();
 
-        /// <summary>Exécute une recette ; renvoie le résumé affiché à l'utilisateur.</summary>
+        /// <summary>Runs a recipe; returns the summary shown to the user.</summary>
         public static async Task<string> RunRecipeAsync(Recipe r, BitmapSource img, CaptureContext ctx, AppSettings s = null, bool toast = true)
         {
             s ??= S;
@@ -124,7 +124,7 @@ namespace Kadr
             return title + (message.Length > 0 ? " — " + message : "");
         }
 
-        /// <summary>Copie simple (Entrée par défaut), après masquage automatique des infos sensibles (réglable).</summary>
+        /// <summary>Plain copy (Enter by default), after automatic masking of sensitive info (configurable).</summary>
         public static async Task CopyAsync(BitmapSource img, CaptureContext ctx, AppSettings s = null)
         {
             s ??= S;
@@ -142,7 +142,7 @@ namespace Kadr
 
     }
 
-    /// <summary>« Style Mac » : coins arrondis et ombre portée douce, sur fond transparent.</summary>
+    /// <summary>"Mac style": rounded corners and a soft drop shadow, on a transparent background.</summary>
     public static class Beautifier
     {
         public static BitmapSource Apply(BitmapSource img)

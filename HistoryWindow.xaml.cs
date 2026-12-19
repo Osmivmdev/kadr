@@ -79,7 +79,7 @@ namespace Kadr
             UpdateCount();
         }
 
-        /// <summary>L'heure de la capture, lue dans le nom « Kadr_aaaa-mm-jj_hh-mm-ss » (sinon la date du fichier).</summary>
+        /// <summary>Capture time, read from a legacy "Kadr_yyyy-mm-dd_hh-mm-ss" name (otherwise the file date).</summary>
         static DateTime CaptureTime(FileInfo f)
         {
             string name = Path.GetFileNameWithoutExtension(f.Name);
@@ -242,7 +242,7 @@ namespace Kadr
             else if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) != 0) OnCopy(sender, e);
         }
 
-        /// <summary>Pour l'autotest : remplit la fenêtre sans l'afficher.</summary>
+        /// <summary>For the self-test: fills the window without showing it.</summary>
         internal void TestSearch(string q) => SearchBox.Text = q;
 
         internal FrameworkElement PreviewRoot => Root;

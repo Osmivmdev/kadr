@@ -9,7 +9,7 @@ using System.Windows.Shapes;
 
 namespace Kadr
 {
-    /// <summary>Icônes au trait fin (style SF Symbols), dessinées dans une grille de 20 × 20.</summary>
+    /// <summary>Thin-stroke icons (SF Symbols style), drawn on a 20 × 20 grid.</summary>
     public static class Icons
     {
         public const string Select = "M5,3 L16,9 L11,10.5 L9,16 Z";
@@ -24,6 +24,7 @@ namespace Kadr
         public const string Pixelate = "M4,4 H8 V8 H4 Z M12,4 H16 V8 H12 Z M8,8 H12 V12 H8 Z M4,12 H8 V16 H4 Z M12,12 H16 V16 H12 Z";
         public const string Spotlight = "M3,3 H17 V17 H3 Z M7.5,7.5 H12.5 V12.5 H7.5 Z M3,7.5 L7.5,3 M12.5,17 L17,12.5";
         public const string Loupe = "M2.5,15.5 A2,2 0 1 0 6.5,15.5 A2,2 0 1 0 2.5,15.5 Z M5.9,14 L9.4,10.3 M8,7 A4.5,4.5 0 1 0 17,7 A4.5,4.5 0 1 0 8,7 Z";
+        public const string Download = "M10,3 V12.5 M6,8.8 L10,12.8 L14,8.8 M4,16.5 H16";
         public const string Undo = "M7,5 L3,9 L7,13 M3,9 H12 A4,4 0 0 1 12,17 H9";
         public const string Redo = "M13,5 L17,9 L13,13 M17,9 H8 A4,4 0 0 0 8,17 H11";
         public const string Copy = "M7,7 H17 V17 H7 Z M13,7 V3 H3 V13 H7";
@@ -39,11 +40,11 @@ namespace Kadr
         public const string Scroll = "M5.5,2.5 H14.5 V9.5 M5.5,2.5 V17.5 H9.5 M11,12 L13.5,14.5 L16,12 M11,15 L13.5,17.5 L16,15";
         public const string Video = "M2.5,6 H13 V14 H2.5 Z M13,8.5 L17.5,6 V14 L13,11.5";
         public const string Film = "M3,4 H17 V16 H3 Z M6,4 V16 M14,4 V16 M3,7.5 H6 M3,12.5 H6 M14,7.5 H17 M14,12.5 H17";
-        /// <summary>Un vrai rouage : 8 dents trapézoïdales autour d'un moyeu percé.</summary>
+        /// <summary>A real gear: 8 trapezoidal teeth around a hollow hub.</summary>
         public static readonly string Gear = BuildGear(8, 8.7, 6.4, 10.5, 17, 2.6);
-        /// <summary>Pipette : prélever une couleur sur la capture.</summary>
+        /// <summary>Eyedropper: pick a color from the capture.</summary>
         public const string Picker = "M13.2,3.3 A2.2,2.2 0 0 1 16.7,6.8 L14.6,8.9 L11.1,5.4 Z M12.3,6.6 L5,13.9 L4.2,16.8 L7.1,16 L14.4,8.7 M10,8.9 L12.1,11";
-        /// <summary>Sélection automatique des fenêtres : une fenêtre et le pointeur.</summary>
+        /// <summary>Automatic window selection: a window and the pointer.</summary>
         public const string WindowAuto = "M2.5,4 H15 V10 M2.5,4 V14 H8.5 M2.5,7 H15 M11,10.5 L17.2,13 L14.4,14 L13.4,16.8 Z";
         public const string Wand = "M4,16 L13,7 M11.5,5.5 L14.5,8.5 M15,2.5 V5.5 M13.5,4 H16.5 M6,3 V5 M5,4 H7 M16,11 V13 M15,12 H17";
         public const string EyeSlash = "M2.5,10 C4.5,6.5 7,5 10,5 C13,5 15.5,6.5 17.5,10 C15.5,13.5 13,15 10,15 C7,15 4.5,13.5 2.5,10 Z M8,10 A2,2 0 1 0 12,10 A2,2 0 1 0 8,10 Z M3.5,16.5 L16.5,3.5";
@@ -91,7 +92,7 @@ namespace Kadr
             return sb.ToString();
         }
 
-        /// <summary>Crée une icône qui prend la couleur de texte du bouton qui la contient.</summary>
+        /// <summary>Creates an icon that takes the text color of the button holding it.</summary>
         public static FrameworkElement Make(string data, double size = 18, double stroke = 1.6)
         {
             var path = MakePath(data, stroke);
@@ -102,7 +103,7 @@ namespace Kadr
             return Wrap(path, size);
         }
 
-        /// <summary>Icône d'une couleur donnée (ressource dynamique « Kadr… » ou pinceau).</summary>
+        /// <summary>Icon of a given color (dynamic "Kadr…" resource or brush).</summary>
         public static FrameworkElement Colored(string data, Brush brush, double size = 18, double stroke = 1.6)
         {
             var path = MakePath(data, stroke);

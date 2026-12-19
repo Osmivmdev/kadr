@@ -10,7 +10,7 @@ namespace Kadr
 {
     public enum ToolKind { None, Pen, Line, Arrow, Rectangle, Ellipse, Highlighter, Text, Step, Pixelate, Spotlight, Loupe, Picker }
 
-    /// <summary>Un dessin posé sur la capture. Toutes les coordonnées sont en pixels de l'image.</summary>
+    /// <summary>A drawing placed on the capture. All coordinates are image pixels.</summary>
     public abstract class Annotation
     {
         public Color Color { get; protected set; }
@@ -19,18 +19,18 @@ namespace Kadr
         public abstract void Render(DrawingContext dc);
         public virtual void Update(Point p, bool shift) { }
 
-        /// <summary>Couche de dessin : 0 flous et masques, 1 projecteur, 2 dessins, 3 loupes (au-dessus de tout).</summary>
+        /// <summary>Render layer: 0 blurs and masks, 1 spotlight, 2 drawings, 3 loupes (above everything).</summary>
         public virtual int Layer => 2;
 
-        /// <summary>Ce que déplace un glisser commencé en p (tout l'élément, sauf pour la loupe : bulle ou détail).</summary>
+        /// <summary>What a drag started at p moves (the whole element, except for the loupe: bubble or detail).</summary>
         public virtual Action<Vector> MoverAt(Point p, double tol) => Offset;
         public virtual bool IsValid => true;
 
-        /// <summary>Rectangle qui englobe le dessin (pixels de l'image).</summary>
+        /// <summary>Rectangle enclosing the drawing (image pixels).</summary>
         public abstract Rect Bounds { get; }
-        /// <summary>Le point (pixels) touche-t-il le dessin, à tol pixels près ?</summary>
+        /// <summary>Does the point (pixels) touch the drawing, within tol pixels?</summary>
         public abstract bool HitTest(Point p, double tol);
-        /// <summary>Déplace le dessin.</summary>
+        /// <summary>Moves the drawing.</summary>
         public abstract void Offset(Vector d);
 
         protected static double DistToSegment(Point p, Point a, Point b)
@@ -64,7 +64,7 @@ namespace Kadr
         protected static bool IsLight(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) > 170;
     }
 
-    /// <summary>Crayon et surligneur.</summary>
+    /// <summary>Pen and highlighter.</summary>
     public sealed class StrokeAnnotation : Annotation
     {
         readonly List<Point> _points = new List<Point>();
@@ -86,7 +86,7 @@ namespace Kadr
         {
             if (shift)
             {
-                // Maj : trait droit horizontal ou vertical
+                // Shift: straight horizontal or vertical stroke
                 var start = _points[0];
                 var end = Math.Abs(p.X - start.X) >= Math.Abs(p.Y - start.Y) ? new Point(p.X, start.Y) : new Point(start.X, p.Y);
                 _points.Clear();
@@ -140,7 +140,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Ligne, flèche, rectangle, ellipse.</summary>
+    /// <summary>Line, arrow, rectangle, ellipse.</summary>
     public sealed class ShapeAnnotation : Annotation
     {
         public readonly ToolKind Kind;
@@ -184,7 +184,7 @@ namespace Kadr
                     var outer = r; outer.Inflate(limit, limit);
                     var inner = r; inner.Inflate(-limit, -limit);
                     return outer.Contains(p) && (inner.IsEmpty || !inner.Contains(p));
-                default: // ellipse : près du contour
+                default: // ellipse: near the outline
                     double rx = Math.Max(1, r.Width / 2), ry = Math.Max(1, r.Height / 2);
                     var c = new Point(r.X + rx, r.Y + ry);
                     double nx = (p.X - c.X) / rx, ny = (p.Y - c.Y) / ry;
@@ -211,7 +211,7 @@ namespace Kadr
             }
             else
             {
-                // Maj : angle arrondi à 45°
+                // Shift: angle snapped to 45°
                 double angle = Math.Atan2(d.Y, d.X);
                 double snapped = Math.Round(angle / (Math.PI / 4)) * (Math.PI / 4);
                 double len = d.Length;
@@ -265,7 +265,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Texte, avec un léger contour pour rester lisible sur tous les fonds.</summary>
+    /// <summary>Text, with a light outline so it stays readable on any background.</summary>
     public sealed class TextAnnotation : Annotation
     {
         readonly Point _position;
@@ -334,7 +334,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Pastille numérotée (1, 2, 3…) pour les tutos.</summary>
+    /// <summary>Numbered badge (1, 2, 3…) for tutorials.</summary>
     public sealed class StepAnnotation : Annotation
     {
         Point _center;
@@ -365,7 +365,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Pixellisation d'une zone de la capture (floutage).</summary>
+    /// <summary>Pixelation of an area of the capture (blur).</summary>
     public sealed class PixelateAnnotation : Annotation
     {
         readonly CaptureResult _cap;
@@ -381,7 +381,7 @@ namespace Kadr
             _start = _end = start;
         }
 
-        /// <summary>Crée directement une zone pixellisée (utilisé par les tests).</summary>
+        /// <summary>Creates a pixelated area directly (used by the tests).</summary>
         public PixelateAnnotation(CaptureResult cap, Rect area, double block) : this(cap, area.TopLeft, block)
         {
             _end = area.BottomRight;
@@ -401,7 +401,7 @@ namespace Kadr
 
         public override bool IsValid { get { var a = Area; return !a.IsEmpty && a.Width >= 3 && a.Height >= 3; } }
 
-        /// <summary>Sous les dessins : une flèche posée sur un flou reste visible.</summary>
+        /// <summary>Below the drawings: an arrow placed on a blur stays visible.</summary>
         public override int Layer => 0;
 
         public override Rect Bounds => Area;
@@ -414,7 +414,7 @@ namespace Kadr
             return a.Contains(p);
         }
 
-        /// <summary>Le flou suit la zone : la partie de l'image floutée change avec elle.</summary>
+        /// <summary>The blur follows the area: the blurred part of the image changes with it.</summary>
         public override void Offset(Vector d)
         {
             _start += d;
@@ -442,8 +442,8 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Projecteur : tout s'assombrit autour de la zone choisie. Plusieurs projecteurs éclairent
-    /// leurs zones ensemble (un seul voile percé de plusieurs trous).
+    /// Spotlight: everything around the chosen area is dimmed. Several spotlights light their
+    /// areas together (a single veil with several holes).
     /// </summary>
     public sealed class SpotlightAnnotation : Annotation
     {
@@ -452,7 +452,7 @@ namespace Kadr
         readonly double _corner;
         Point _start, _end;
 
-        /// <param name="area">Toute la capture : le voile la couvre, sauf la zone éclairée.</param>
+        /// <param name="area">The whole capture: the veil covers it, except the lit area.</param>
         public SpotlightAnnotation(Rect area, Point start, double corner)
         {
             _area = area;
@@ -470,7 +470,7 @@ namespace Kadr
         public override bool IsValid => Hole.Width >= 4 && Hole.Height >= 4;
         public override Rect Bounds => Hole;
 
-        /// <summary>Seul le bord de la zone éclairée se saisit : on peut dessiner dedans et autour.</summary>
+        /// <summary>Only the edge of the lit area can be grabbed: drawing inside and around it stays possible.</summary>
         public override bool HitTest(Point p, double tol)
         {
             double limit = tol + 2;
@@ -514,8 +514,8 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Loupe-bulle : un détail agrandi trois fois dans une bulle, reliée par un trait à l'endroit d'origine.
-    /// La bulle montre aussi les flous, masques et dessins posés sur le détail : rien de masqué n'y réapparaît.
+    /// Bubble loupe: a detail magnified three times in a bubble, linked by a line to where it comes from.
+    /// The bubble also shows the blurs, masks and drawings placed on the detail: nothing masked reappears in it.
     /// </summary>
     public sealed class LoupeAnnotation : Annotation
     {
@@ -528,7 +528,7 @@ namespace Kadr
         Int32Rect _cropRect;
         Point _cropFor = new Point(double.NaN, double.NaN);
 
-        /// <param name="world">Les éléments posés : ceux qui touchent le détail sont redessinés dans la bulle.</param>
+        /// <param name="world">The placed elements: those touching the detail are redrawn in the bubble.</param>
         public LoupeAnnotation(Color color, double thickness, CaptureResult cap, IReadOnlyList<Annotation> world, Point source, double radius)
         {
             Color = color;
@@ -551,10 +551,10 @@ namespace Kadr
         public double Radius => _radius;
         double SourceRadius => _radius / Zoom;
 
-        /// <summary>Pendant le tracé : on part du détail et on tire la bulle où on la veut.</summary>
+        /// <summary>While drawing: start on the detail and pull the bubble where it should go.</summary>
         public override void Update(Point p, bool shift) => _center = p;
 
-        /// <summary>Clic sans glisser : la bulle se place d'elle-même en diagonale, dans la zone si possible.</summary>
+        /// <summary>Click without dragging: the bubble places itself diagonally, inside the area when possible.</summary>
         public void Settle(Rect area)
         {
             if ((_center - _source).Length >= _radius * 0.75) return;
@@ -582,7 +582,7 @@ namespace Kadr
             }
         }
 
-        /// <summary>1 : la bulle, 2 : le détail, 3 : le trait qui les relie, 0 : rien.</summary>
+        /// <summary>1: the bubble, 2: the detail, 3: the line linking them, 0: nothing.</summary>
         int PartAt(Point p, double tol)
         {
             double w = Thickness / 2 + tol;
@@ -595,7 +595,7 @@ namespace Kadr
 
         public override bool HitTest(Point p, double tol) => PartAt(p, tol) != 0;
 
-        /// <summary>Glisser la bulle la déplace seule, glisser le détail change ce qui est agrandi, le trait déplace tout.</summary>
+        /// <summary>Dragging the bubble moves it alone, dragging the detail changes what is magnified, the line moves everything.</summary>
         public override Action<Vector> MoverAt(Point p, double tol) => PartAt(p, tol) switch
         {
             1 => d => _center += d,
@@ -651,7 +651,7 @@ namespace Kadr
             var halo = new Pen(Theme.Frozen(IsLight(Color) ? Color.FromArgb(150, 0, 0, 0) : Color.FromArgb(210, 255, 255, 255)), w + 2 * Math.Max(1, w * 0.4));
             halo.Freeze();
 
-            // Le trait et le cercle du détail
+            // The line and the detail circle
             if (Link() is (Point a, Point b))
             {
                 dc.DrawLine(halo, a, b);
@@ -660,10 +660,10 @@ namespace Kadr
             dc.DrawEllipse(null, halo, _source, SourceRadius, SourceRadius);
             dc.DrawEllipse(null, ring, _source, SourceRadius, SourceRadius);
 
-            // Ombre légère sous la bulle
+            // Light shadow under the bubble
             dc.DrawEllipse(Theme.Frozen(Color.FromArgb(45, 0, 0, 0)), null, new Point(_center.X, _center.Y + Math.Max(1.5, _radius * 0.025)), _radius + w, _radius + w);
 
-            // Le détail agrandi, avec les flous et dessins qui le touchent
+            // The magnified detail, with the blurs and drawings touching it
             dc.PushClip(new EllipseGeometry(_center, _radius, _radius));
             dc.DrawEllipse(Brushes.White, null, _center, _radius, _radius);
             var m = Matrix.Identity;
@@ -684,7 +684,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Dessine les éléments par couches : flous, projecteur, dessins, puis loupes au-dessus.</summary>
+    /// <summary>Draws the elements in layers: blurs, spotlight, drawings, then loupes on top.</summary>
     public static class AnnotationRenderer
     {
         public static IEnumerable<Annotation> InOrder(IEnumerable<Annotation> list) =>

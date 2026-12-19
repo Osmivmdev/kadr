@@ -9,9 +9,9 @@ using System.Windows;
 namespace KadrSetup
 {
     /// <summary>
-    /// Kadr-Setup.exe : assistant d'installation (sans argument), désinstallation (--uninstall, qui rend la main
-    /// tout de suite : la suite se fait dans une copie temporaire),
-    /// mode silencieux (--quiet), étapes en administrateur (--child-*), autotest (--selftest).
+    /// Kadr-Setup.exe: installation wizard (no argument), uninstall (--uninstall, which returns
+    /// right away: the rest happens in a temporary copy),
+    /// silent mode (--quiet), elevated steps (--child-*), self-test (--selftest).
     /// </summary>
     public partial class App : Application
     {
@@ -85,14 +85,14 @@ namespace KadrSetup
             _wizardMutex = new Mutex(true, "Kadr.Setup.Wizard", out bool first);
             if (!first)
             {
-                Shutdown(0); // l'assistant est déjà ouvert
+                Shutdown(0); // the wizard is already open
                 return;
             }
             ShowWindow(new MainWindow(SetupMode.Install, target, payload));
         }
 
         /// <summary>
-        /// Le désinstalleur se copie d'abord dans %TEMP% et s'y relance : un exe ne peut pas supprimer son propre dossier.
+        /// The uninstaller first copies itself to %TEMP% and restarts from there: an exe cannot delete its own folder.
         /// </summary>
         void StartUninstall(Args a, Target target)
         {
@@ -107,7 +107,7 @@ namespace KadrSetup
                 if (quiet) args.Append(" --quiet");
                 if (a.Has("--remove-data")) args.Append(" --remove-data");
                 if (a.Has("--sandbox")) args.Append(" --sandbox ").Append(Engine.Quote(a.Get("--sandbox")));
-                // La copie attend que ce processus soit fermé : sinon uninstall.exe resterait verrouillé.
+                // The copy waits for this process to exit: otherwise uninstall.exe would stay locked.
                 args.Append(" --parent ").Append(Process.GetCurrentProcess().Id);
                 Process.Start(new ProcessStartInfo(temp, args.ToString()) { UseShellExecute = false })?.Dispose();
                 Shutdown(0);
@@ -122,7 +122,7 @@ namespace KadrSetup
                     using (var parent = Process.GetProcessById(parentId))
                         parent.WaitForExit(15000);
                 }
-                catch (ArgumentException) { } // déjà fermé
+                catch (ArgumentException) { } // already exited
             }
             string installDir = a.Get("--dir");
             bool allUsers = a.Has("--all-users");
@@ -160,10 +160,10 @@ namespace KadrSetup
                     MakeDefault = !a.Has("--no-default"),
                     StartWithWindows = !a.Has("--no-startup"),
                     DesktopShortcut = a.Has("--desktop"),
-                    // Mise à jour silencieuse : Kadr garde son apparence et ses réglages
+                    // Silent update: Kadr keeps its appearance and settings
                     WriteChoices = existing == null
                 };
-                // Kadr s'appuie sur le .NET 10 de Microsoft : téléchargé et installé s'il manque (sauf --no-runtime)
+                // Kadr relies on Microsoft's .NET 10: downloaded and installed when missing (unless --no-runtime)
                 if (target.IsReal && !Runtime.IsInstalled && !a.Has("--no-runtime"))
                 {
                     string installer = Runtime.Download(null, System.Threading.CancellationToken.None);
@@ -183,7 +183,7 @@ namespace KadrSetup
             }
         }
 
-        /// <summary>Étape lancée par l'installateur (souvent en administrateur) : le résultat repart par un fichier.</summary>
+        /// <summary>Step started by the installer (often elevated): the result comes back through a file.</summary>
         static int RunChild(Args a, Action step)
         {
             string resultFile = a.Get("--result");
@@ -214,7 +214,7 @@ namespace KadrSetup
             _wizardMutex?.Dispose();
             if (_deleteSelfOnExit)
             {
-                // La copie temporaire du désinstalleur s'efface une fois fermée.
+                // The temporary copy of the uninstaller deletes itself once closed.
                 try
                 {
                     Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 3 > nul & del /f /q " + Engine.Quote(ExePath))
@@ -230,7 +230,7 @@ namespace KadrSetup
         }
     }
 
-    /// <summary>Lecture simple des arguments : --nom [valeur].</summary>
+    /// <summary>Simple argument parsing: --name [value].</summary>
     sealed class Args
     {
         readonly List<string> _args;

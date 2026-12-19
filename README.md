@@ -1,187 +1,196 @@
-<p align="center"><img src="docs/icone.png" width="96" alt="Icône de Kadr"></p>
+<p align="center"><img src="docs/icone.png" width="96" alt="Kadr icon"></p>
 
 <h1 align="center">Kadr</h1>
 
-<p align="center"><b>Capture d'écran pour Windows, style Lightshot, en mieux.</b><br>
-Impr. écran, on trace la zone, on annote sur l'écran figé, Entrée : c'est copié.</p>
+<p align="center"><b>Screenshots for Windows, Lightshot style, only better.</b><br>
+Press Print Screen, draw the area, annotate on the frozen screen, press Enter: it's copied.</p>
 
-<p align="center"><a href="../../releases/latest"><b>Télécharger l'installateur</b></a> · Windows 10 (2004+) et 11 · 100 % hors ligne</p>
+<p align="center"><a href="../../releases/latest"><b>Download the installer</b></a> · Windows 10 (2004+) and 11 · works offline</p>
 
-![Annotation directement sur l'écran figé](docs/annotation.png)
+![Annotating right on the frozen screen](docs/annotation.png)
 
-Kadr ne se connecte jamais à Internet : captures, texte lu et réglages restent sur le PC.
+Captures, recognized text and settings stay on the PC. Kadr only connects to the Internet to check GitHub for a newer version (setting in About). The app itself is in French.
 
-## Fonctionnalités
+## Features
 
-- **Capture instantanée** : Impr. écran (ou Win+Maj+S) fige l'écran ; une barre propose zone, défilement, vidéo, GIF, écran entier et Réglages. Clic sans glisser : la fenêtre survolée.
-- **Annotation sur place** : crayon, ligne, flèche, rectangle, ellipse, surligneur, texte, numéros, flou, **projecteur** (tout s'assombrit sauf la zone qui compte) et **loupe-bulle** (un détail agrandi trois fois dans une bulle reliée à sa place). Chaque élément se déplace à la souris, s'efface (Suppr) et s'annule (Ctrl+Z).
-- **Couleurs libres** : pastilles, roue des couleurs, code hexadécimal, pipette (I) et dernières couleurs.
-- **Masquage automatique des infos sensibles** : e-mails, téléphones, mots de passe, clés d'API, cartes bancaires, IBAN, n° de sécu, adresses IP… pixellisés avant la copie, au pixel près.
-- **Capture avec défilement** : une page ou une conversation entière en une seule image.
-- **Vidéo MP4 et GIF** d'une zone de l'écran, avec un **montage** à la fin : ne garder qu'un extrait (deux poignées, ou « 3 s · 5 s · 10 s »), **copier sans enregistrer**, enregistrer, ou supprimer. **Clics et raccourcis visibles** : un cercle à chaque clic, Ctrl+C ou Entrée affichés en touches en bas de l'image (jamais les lettres tapées seules).
-- **Texte de l'image** (OCR local), **épingles** toujours au premier plan, **historique** des captures avec recherche dans le texte.
-- **Recettes** : des actions enchaînées après la capture (masquer, embellir style Mac, copier, enregistrer, lire le texte, épingler).
-- **Interface style macOS** : Mica, verre dépoli, thème clair ou sombre, couleur d'accent au choix ou celle de Windows.
-- **Impr. écran et Win+Maj+S réservées à Kadr**, raccourcis modifiables. **Réglages sans faire de capture** : rouvrez Kadr depuis le menu Démarrer, ou Ctrl+Alt+P.
-- **Écran de capture épuré** si on préfère : zone sans trait (seules ses poignées la marquent) et sans les grandes lignes qui suivent la souris (Réglages > Capture et vidéo).
+- **Instant capture**: Print Screen (or Win+Shift+S) freezes the screen; a bar offers area, scrolling, video, GIF, full screen and Settings. Click without dragging: the window under the mouse.
+- **In-place annotation**: pen, line, arrow, rectangle, ellipse, highlighter, text, numbers, blur, **spotlight** (everything is dimmed except the area that matters) and **bubble loupe** (a detail magnified three times in a bubble linked to where it comes from). Every element can be moved with the mouse, deleted (Delete) and undone (Ctrl+Z).
+- **Free colors**: swatches, color wheel, hex code, eyedropper (I) and recent colors.
+- **Automatic masking of sensitive info**: e-mails, phone numbers, passwords, API keys, bank cards, IBANs, social security numbers, IP addresses… pixelated before copying, to the pixel.
+- **Scrolling capture**: a whole page or conversation in a single image.
+- **MP4 video and GIF** of a screen area, with an **editor** at the end: keep only an excerpt (two handles, or "3 s · 5 s · 10 s"), **copy without saving**, save, or delete. **Visible clicks and shortcuts**: a ring at each click, Ctrl+C or Enter drawn as keys at the bottom of the frame (never letters typed alone).
+- **Text from the image** (local OCR), **pins** always on top, **capture history** with search in the text.
+- **Recipes**: actions chained after the capture (mask, Mac-style beautify, copy, save, read the text, pin).
+- **macOS-style interface**: Mica, frosted glass, light or dark theme, accent color of your choice or the Windows one.
+- **Print Screen and Win+Shift+S reserved for Kadr**, editable shortcuts, with a **light** per shortcut and a **test** that shows the combination received. **Settings without taking a capture**: click Kadr's icon (hidden icons), Ctrl+Alt+P, or launch Kadr again from the Start menu. Right click on the icon: area capture.
+- **One-click updates**: once, when Kadr starts with the PC, it checks GitHub for a newer version and opens a window with what's new. "Mettre à jour" downloads the installer, verifies its SHA-256 digest and updates Kadr without losing anything.
+- **File names your way**: `Photo_19-12-2026_14-32.png`, `Vidéo_…mp4`, `GIF_…gif` by default; free template with `{type}`, `{jour}`, `{mois}`, `{année}`, `{heure}`, `{minute}`, `{seconde}`, `{nom-du-jour}`…, ready-made templates and a preview (Settings > General).
+- **Clean capture screen** if you prefer: area without a border (only its handles mark it) and without the long lines following the mouse (Settings > Capture and video).
 
-| Montage d'un enregistrement | Masquage automatique |
+| Recording editor | Automatic masking |
 | --- | --- |
-| ![Garder un extrait, copier sans enregistrer ou supprimer](docs/montage.png) | ![Infos sensibles masquées dans une conversation](docs/masquage-messages.png) |
+| ![Keep an excerpt, copy without saving, or delete](docs/montage.png) | ![Sensitive info masked in a conversation](docs/masquage-messages.png) |
 
-| Projecteur et loupe-bulle | Clics et raccourcis dans une vidéo |
+| Spotlight and bubble loupe | Clicks and shortcuts in a video |
 | --- | --- |
-| ![Le total éclairé, son montant agrandi dans une bulle](docs/projecteur-loupe.png) | ![Un clic et Ctrl+C dessinés dans l'enregistrement](docs/clics-touches.png) |
+| ![The lit total, its amount magnified in a bubble](docs/projecteur-loupe.png) | ![A click and Ctrl+C drawn into the recording](docs/clics-touches.png) |
 
-| Couleurs et pipette | Réglages |
+| Colors and eyedropper | Settings |
 | --- | --- |
-| ![Roue des couleurs, code hexa et pipette](docs/couleurs.png) | ![Réglages de confidentialité](docs/reglages-confidentialite.png) |
+| ![Color wheel, hex code and eyedropper](docs/couleurs.png) | ![Privacy settings](docs/reglages-confidentialite.png) |
 
+The version history is in [CHANGELOG.md](CHANGELOG.md).
 
-L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
+## Install Kadr
 
-## Installer Kadr
+Download `Kadr-Setup-0.4.1.exe` (2 MB) from the [Releases](../../releases/latest) and run it. Windows 10 (version 2004 or later) or Windows 11 is required.
 
-Téléchargez `Kadr-Setup-0.4.0.exe` (2 Mo) dans les [Releases](../../releases/latest) et lancez-le. Il faut Windows 10 (version 2004 ou plus récente) ou Windows 11.
+Kadr relies on the **.NET 10 Desktop Runtime**, Microsoft's component for modern Windows apps. When it is missing, the installer downloads it from Microsoft (about 60 MB, once), checks that the file carries Microsoft's signature, then installs it (Windows asks for administrator rights). Kadr itself only connects to the Internet to check for updates.
 
-Kadr s'appuie sur **.NET 10 Desktop Runtime**, le composant de Microsoft pour les applis Windows modernes. S'il manque, l'installateur le télécharge chez Microsoft (environ 60 Mo, une seule fois), vérifie que le fichier porte bien la signature de Microsoft, puis l'installe (Windows demande les droits administrateur). Kadr lui-même ne se connecte jamais à Internet.
+- **First installation**: Introduction, Destination, Settings (Print Screen, startup, Desktop, appearance and accent), Other apps if needed, Installation.
+- **Kadr already installed**: the wizard finds it (Settings > Apps entry, folder recorded by the last installation, usual folders, or a running installed Kadr) and **updates it in place**: no folder choice, never a second installation. It shows the installed and the new version, keeps the settings, and removes files that are no longer needed. "Personnaliser…" lets you review the settings.
+- **Other capture apps** (ShareX, Lightshot, Greenshot, Snagit, PicPick…): the wizard lists them and offers to uninstall them one by one, toggles off by default. Their own uninstall program opens, then the wizard checks that they are gone.
+- **Print Screen and Win+Shift+S always open Kadr**: the Windows Snipping Tool loses both keys, and Kadr goes before other apps thanks to a keyboard hook, even if they reserved them. Only windows running as administrator keep these keys.
 
-- **Première installation** : Introduction, Destination, Réglages (Impr. écran, démarrage, Bureau, apparence et accent), Autres applis si besoin, Installation.
-- **Kadr déjà installé** : l'assistant le retrouve (entrée de Paramètres > Applications, dossier noté par la dernière installation, dossiers habituels, ou Kadr installé en train de tourner) et le **met à jour au même endroit** : pas de choix de dossier, jamais de seconde installation. Il affiche la version installée et la nouvelle, garde les réglages, et retire les fichiers devenus inutiles. « Personnaliser… » permet de revoir les réglages.
-- **Autres applis de capture** (ShareX, Lightshot, Greenshot, Snagit, PicPick…) : l'assistant les liste et propose de les désinstaller une par une, interrupteur désactivé par défaut. Leur propre programme de désinstallation s'ouvre, puis l'assistant vérifie qu'elles ont disparu.
-- **Impr. écran et Win+Maj+S ouvrent toujours Kadr** : l'Outil Capture de Windows perd les deux touches, et Kadr passe devant les autres applis grâce à un crochet clavier, même si elles les ont réservées. Seules les fenêtres lancées en administrateur gardent ces touches.
+Uninstalling (Settings > Apps) removes only the files put there by the installation, restores the Windows Print Screen setting as it was, and leaves captures and videos.
 
-La désinstallation (Paramètres > Applications) ne retire que les fichiers posés par l'installation, remet le réglage Impr. écran de Windows comme avant, et laisse captures et vidéos.
-
-Pour un déploiement sans fenêtre :
+For a deployment without any window:
 
 ```powershell
-.\Kadr-Setup-0.4.0.exe --quiet --launch
+.\Kadr-Setup-0.4.1.exe --quiet --launch
 ```
 
-Options : `--dir "D:\Outils\Kadr"`, `--no-default`, `--no-startup`, `--desktop`, `--no-runtime` (ne pas installer .NET 10). Une mise à jour silencieuse garde l'apparence choisie dans Kadr. Le journal de l'installation est dans `%TEMP%\Kadr-Setup.log`.
+Options: `--dir "D:\Tools\Kadr"`, `--no-default`, `--no-startup`, `--desktop`, `--no-runtime` (do not install .NET 10). A silent update keeps the appearance chosen in Kadr. The installation log is in `%TEMP%\Kadr-Setup.log`.
 
-## Lancer Kadr depuis le code
+## Run Kadr from the code
 
-Il faut le SDK .NET 10.
+The .NET 10 SDK is required.
 
 ```powershell
 dotnet build -c Release
 .\bin\Release\net10.0-windows\Kadr.exe
 ```
 
-Pour refaire l'installateur (il sort dans `dist\`) :
+To rebuild the installer (output in `dist\`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build-installer.ps1
 ```
 
-## Raccourcis
+Builds carry no machine-specific path: sources are mapped to neutral roots and the debug symbols are embedded in `Kadr.dll`.
 
-Tous les raccourcis globaux se changent dans Réglages > Raccourcis.
+## Shortcuts
 
-| Raccourci (par défaut) | Effet |
+Every global shortcut can be changed in Settings > Shortcuts. Each one has a light: green, Kadr owns it; orange, another app also reserved it and Kadr goes first; red, it does not work. "Tester les raccourcis" shows the combination received without running anything.
+
+| Shortcut (default) | Effect |
 | --- | --- |
-| Impr. écran, Win+Maj+S (ou Ctrl+Alt+K) | Capture de zone |
-| Ctrl+Impr. écran | Recapture la dernière zone |
-| Maj+Impr. écran | Écran entier (celui sous la souris) |
-| Ctrl+Alt+S | Capture avec défilement |
-| Ctrl+Alt+R / Ctrl+Alt+G | Enregistrer une vidéo / un GIF (de nouveau pour arrêter) |
-| Ctrl+Alt+P | Réglages (ou rouvrir Kadr depuis le menu Démarrer) |
+| Print Screen, Win+Shift+S (or Ctrl+Alt+K) | Area capture |
+| Ctrl+Print Screen | Capture the last area again |
+| Shift+Print Screen | Full screen (the one under the mouse) |
+| Ctrl+Alt+S | Scrolling capture |
+| Ctrl+Alt+R / Ctrl+Alt+G | Record a video / a GIF (again to stop) |
+| Ctrl+Alt+P | Settings (or launch Kadr again from the Start menu) |
 
-Dans l'écran de capture :
+In the capture screen:
 
-| Touche | Effet |
+| Key | Effect |
 | --- | --- |
-| Clic sans glisser | Capture la fenêtre survolée (si la sélection automatique est active) |
-| W | Active ou coupe la sélection automatique des fenêtres |
-| Maj / Alt pendant le tracé | Carré ou ratio / tracé depuis le centre |
-| Flèches (Maj : ×10) | Déplace la zone au pixel près |
-| V P L A R E H T N S G B | Déplacer, crayon, ligne, flèche, rectangle, ellipse, surligneur, texte, numéro, projecteur, loupe-bulle, flou |
-| Glisser un élément | Le déplace (flèche, trait, forme, texte, numéro, flou, projecteur par son bord) ; pour une loupe : la bulle seule, le petit cercle pour changer de détail, le trait pour tout déplacer |
-| Suppr | Efface l'élément sélectionné |
-| I | Pipette : prend une couleur de l'image |
-| M | Masquer les infos sensibles |
-| 1 à 9 | Lancer une recette |
-| Entrée ou Ctrl+C | Copier (ou la recette choisie pour Entrée) |
-| Ctrl+S / Ctrl+T / Ctrl+P | Enregistrer sous… / copier le texte / épingler |
-| Ctrl+D / Ctrl+R / Ctrl+G | Défilement / vidéo / GIF de la zone |
-| Ctrl+, | Réglages |
-| Ctrl+Z / Ctrl+Y | Annuler / rétablir |
-| Échap | Fermer |
+| Click without dragging | Captures the window under the mouse (if automatic selection is on) |
+| W | Turns automatic window selection on or off |
+| Shift / Alt while drawing | Square or ratio / draw from the center |
+| Ctrl+A | Full screen (the one under the mouse) |
+| Arrows (Shift: ×10) | Moves the area to the pixel |
+| V P L A R E H T N S G B | Move, pen, line, arrow, rectangle, ellipse, highlighter, text, number, spotlight, bubble loupe, blur |
+| Drag an element | Moves it (arrow, line, shape, text, number, blur, spotlight by its edge); for a loupe: the bubble alone, the small circle to change the detail, the line to move everything |
+| Delete | Deletes the selected element |
+| I | Eyedropper: picks a color from the image |
+| M | Mask sensitive info |
+| 1 to 9 | Run a recipe |
+| Enter or Ctrl+C | Copy (or the recipe chosen for Enter) |
+| Ctrl+S / Ctrl+T / Ctrl+P | Save as… / copy the text / pin |
+| Ctrl+D / Ctrl+R / Ctrl+G | Scrolling / video / GIF of the area |
+| Ctrl+, | Settings |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Esc | Close |
 
-Dans le montage, après un enregistrement :
+In the editor, after a recording:
 
-| Touche | Effet |
+| Key | Effect |
 | --- | --- |
-| Espace | Lire ou mettre en pause l'extrait (en boucle) |
-| Glisser les poignées | Régler le début et la fin de l'extrait |
-| I / O | Début / fin de l'extrait à la tête de lecture |
-| ← / → | Image précédente / suivante |
-| Entrée ou Ctrl+S | Enregistrer l'extrait dans Vidéos\Kadr |
-| Ctrl+C | Copier l'extrait sans l'enregistrer |
-| Suppr | Supprimer l'enregistrement |
-| Échap | Fermer (l'enregistrement est gardé) |
+| Space | Play or pause the excerpt (looping) |
+| Drag the handles | Set the start and end of the excerpt |
+| I / O | Start / end of the excerpt at the playhead |
+| ← / → | Previous / next frame |
+| Enter or Ctrl+S | Save the excerpt to Videos\Kadr |
+| Ctrl+C | Copy the excerpt without saving it |
+| Delete | Delete the recording |
+| Esc | Close (the recording is kept) |
 
-## Comment ça marche
+## How it works
 
-- **Impr. écran et Win+Maj+S prioritaires** : un crochet clavier bas niveau, sur son propre fil, voit les touches avant les raccourcis des autres applis et avant Windows ; il les avale pour que personne d'autre ne les reçoive (une touche neutre empêche le menu Démarrer de s'ouvrir au relâchement de Win). Il est reposé quand une appli de capture démarre (elle a pu poser le sien devant).
-- **Masquage** : l'OCR de Windows lit l'image, puis des règles repèrent e-mails (et le « @ » d'une adresse coupée), clés (sk-…, ghp_…, AKIA…, préfixe_live_…), téléphones (06…, +33 (0)6…, +XX…), cartes (clé de Luhn), IBAN (clé 97), n° de sécu (clé 97), adresses IP, et la valeur qui suit un libellé (« Mot de passe : », « Tél. : », « Identifiant : »…), même dans la colonne voisine d'un tableau. Windows refuse de rendre une ligne qui contient un vrai numéro de carte : Kadr repère ces lignes de texte sautées et les relit par morceaux, en corrigeant les confusions O/0 et I/1. Chaque zone est ensuite recalée sur les pixels du texte : elle englobe les lettres qui dépassent et les chiffres que l'OCR a sautés, et s'arrête avant le mot voisin.
-- **Défilement** : la souris est placée au centre de la zone, Kadr envoie la molette, attend la fin du défilement doux, puis aligne chaque image sur la précédente (en-tête et pied fixes repérés, barre de défilement ignorée). Bouger la souris ou Échap arrête.
-- **Vidéo** : Media Foundation, l'encodeur H.264 de Windows (matériel quand il existe). **GIF** : encodeur maison, palette exacte pour les interfaces, seules les zones qui changent sont réécrites. Le cadre et la barre de contrôle n'apparaissent pas dans l'enregistrement. L'enregistrement va d'abord dans un dossier temporaire ; rien n'arrive dans Vidéos\Kadr sans « Enregistrer ».
-- **Clics et touches** : pendant un enregistrement, des crochets souris et clavier (qui ne bloquent rien) notent les clics et les raccourcis ; Kadr les dessine dans les images enregistrées, jamais à l'écran. Une touche ne s'affiche que dans un raccourci (Ctrl, Alt, Win) ou si elle ne tape pas de texte (Entrée, Échap, Tab, flèches, F1…) : lettres, chiffres, Maj + lettre et AltGr + touche ne s'affichent jamais.
-- **Loupe-bulle** : la bulle redessine trois fois plus grand l'image et les éléments posés sur le détail, flous et masques compris. Les loupes sont toujours au-dessus, le voile du projecteur sous les dessins.
-- **Montage** : pendant l'enregistrement, Kadr garde une version réduite de chaque image (mémoire bornée) pour l'aperçu et la frise. Couper un MP4 le décode puis le réencode avec Windows ; couper un GIF recompose chaque image et la réécrit, au pixel près.
-- **Taille** : Kadr utilise le .NET 10 de Microsoft déjà présent sur le PC. Les seules API Windows modernes utilisées (l'OCR) sont projetées directement dans Kadr.dll ; la vidéo passe par Media Foundation. Résultat : 5 fichiers, 4 Mo installés.
+- **Shortcuts first**: a low-level keyboard hook, on its own thread, sees keys before other apps' shortcuts and before Windows; it swallows Print Screen (in every form), Win+Shift+S and every Kadr shortcut so nobody else receives them (a neutral key keeps the Start menu from opening when Win is released). The last hook installed runs first: Kadr reinstalls its own every 5 seconds, in front of those of apps started after it (Discord, mouse or gaming software…). Kadr tracks Shift itself: the fake Shift releases some keyboards send around Print Screen are ignored. RegisterHotKey also reserves each shortcut, as a fallback.
+- **Keyboard focus**: Windows often refuses the foreground to an app opened by a hooked shortcut (keys would stay with the previous window). Kadr attaches to the foreground thread, then, as a last resort, sends a neutral key, so the capture screen gets the keyboard right away.
+- **Masking**: the Windows OCR reads the image, then rules spot e-mails (and the "@" of a split address), keys (sk-…, ghp_…, AKIA…, prefix_live_…), phone numbers (06…, +33 (0)6…, +XX…), cards (Luhn check), IBANs (mod 97), social security numbers (mod 97), IP addresses, and the value following a label ("Mot de passe :", "Tél. :", "Identifiant :"…), even in the next column of a table. Windows refuses to return a line holding a real card number: Kadr finds these skipped text lines and reads them again in pieces, fixing O/0 and I/1 confusions. Each area is then snapped to the pixels of the text: it covers letters sticking out and digits the OCR skipped, and stops before the next word.
+- **Scrolling**: the mouse is placed at the center of the area, Kadr sends wheel events, waits for smooth scrolling to end, then aligns each frame with the previous one (fixed header and footer detected, scroll bar ignored). Moving the mouse or pressing Esc stops it.
+- **Video**: Media Foundation, the Windows H.264 encoder (hardware when available). **GIF**: in-house encoder, exact palette for user interfaces, only the parts that change are written again. The frame and the control bar do not appear in the recording. The recording goes to a temporary folder first; nothing reaches Videos\Kadr without "Enregistrer".
+- **Clicks and keys**: during a recording, mouse and keyboard hooks (which block nothing) note clicks and shortcuts; Kadr draws them into the recorded frames, never on screen. A key is only shown as part of a shortcut (Ctrl, Alt, Win) or if it types no text (Enter, Esc, Tab, arrows, F1…): letters, digits, Shift + letter and AltGr + key are never shown.
+- **Bubble loupe**: the bubble redraws three times larger the image and the elements placed on the detail, blurs and masks included. Loupes are always on top, the spotlight veil below the drawings.
+- **Editor**: during the recording, Kadr keeps a downscaled copy of each frame (bounded memory) for the preview and the filmstrip. Trimming an MP4 decodes it then re-encodes it with Windows; trimming a GIF recomposes each frame and writes it again, to the pixel.
+- **Updates**: a single request to the GitHub API when Kadr starts with the PC. The installer is downloaded only from this repository's releases, checked against the SHA-256 digest published by GitHub, then run as a silent update.
+- **Size**: Kadr uses Microsoft's .NET 10 already on the PC. The only modern Windows APIs used (OCR) are projected straight into Kadr.dll; video goes through Media Foundation. Result: 4 files, about 4 MB installed.
 
-## Mesures sur le PC de développement
+## Measurements on the development PC
 
-Deux écrans (2560×1440 + 1920×1080, soit 4480×1440 px).
+Two monitors (2560×1440 + 1920×1080, so 4480×1440 px).
 
-| Mesure | Résultat |
+| Measurement | Result |
 | --- | --- |
-| Raccourci → écran de capture affiché (barres en verre comprises) | 79 à 144 ms (objectif : moins de 150 ms) |
-| Masquage d'une zone 1100×640 (OCR et relecture compris) | 90 à 130 ms |
-| Défilement réel d'une fenêtre de test | 37 images assemblées en 6,9 s, hauteur exacte |
-| Vidéo réelle de 3 s (640×400) | MP4 de 92 images, GIF de 46 images, relus |
-| Vidéo MP4 640×360, 45 images | encodée en 0,5 s |
-| Couper 1 s d'une vidéo réelle de 3 s / d'un GIF | 0,23 s / 0,05 s |
-| Installateur | 1,9 Mo (Kadr : 5 fichiers, 4 Mo installés ; 72 Mo en 0.2.1) |
+| Shortcut → capture screen shown (glass bars included) | 79 to 144 ms (target: under 150 ms) |
+| Masking a 1100×640 area (OCR and re-reading included) | 90 to 130 ms |
+| Real scrolling of a test window | 37 frames stitched in 6.9 s, exact height |
+| Real 3 s video (640×400) | MP4 of 92 frames, GIF of 46 frames, read back |
+| MP4 video 640×360, 45 frames | encoded in 0.5 s |
+| Trimming 1 s of a real 3 s video / of a GIF | 0.23 s / 0.05 s |
+| Installer | 2 MB (72 MB in 0.2.1) |
 
 ## Tests
 
 ```powershell
-.\bin\Release\net10.0-windows\Kadr.exe --selftest C:\chemin\vers\dossier
+.\bin\Release\net10.0-windows\Kadr.exe --selftest C:\path\to\folder
 ```
 
-L'autotest chronomètre une vraie capture puis la jette. Tout le reste se fait sur un bureau de démonstration : barre avant la capture, annotation, déplacement des éléments, roue des couleurs et pipette, export, OCR, masquage (règles, vraie facture et vraie conversation, couverture vérifiée au pixel près), recettes, assemblage du défilement au pixel près, GIF relu, MP4 relu (dimensions, durée, image à l'endroit), montage (GIF et MP4 coupés et vérifiés image par image, enregistrer, copier, supprimer, mémoire de l'aperçu), zone sans trait, sans lignes de souris, thèmes, raccourcis, réglages d'une v0.1, et les écrans en PNG. Il ne touche ni au presse-papiers, ni à vos images, ni à vos réglages.
+The self-test times a real capture, then drops it. Everything else runs on a demo desktop: bar before the capture, annotation, moving elements, color wheel and eyedropper, export, OCR, masking (rules, a real invoice and a real conversation, coverage checked to the pixel), recipes, scroll stitching to the pixel, GIF read back, MP4 read back (size, duration, frame orientation), editor (GIF and MP4 trimmed and checked frame by frame, save, copy, delete, preview memory), spotlight and bubble loupe, clicks and keys, capture screen keys, file names, updates (GitHub answer, verified download), themes, shortcuts, settings from a v0.1, and the screens as PNG. It touches neither the clipboard, nor your images, nor your settings.
 
-Essais sur le vrai écran : `--latency-test fichier.txt` (ouverture de l'écran de capture), `--scroll-test dossier` (une fenêtre de test défile quelques secondes, la souris est déplacée puis remise), `--window-test dossier` (photographie les Réglages et une notification), `--record-test dossier` (enregistre 3 s en MP4 puis en GIF, relit les fichiers et en garde une seconde).
+Tests on the real screen: `--latency-test file.txt` (opening of the capture screen), `--scroll-test folder` (a test window scrolls for a few seconds, the mouse is moved then put back), `--window-test folder` (photographs the Settings and a notification), `--record-test folder` (records 3 s as MP4 then GIF, reads the files back and keeps one second), `--focus-test folder` (another window in the foreground, then a capture started as if by a shortcut: Ctrl+A and Esc must work without a click), `--hotkey-test folder` (presses each global shortcut with simulated keys, fake Shift included, and checks the action received; close the installed Kadr first).
 
-`Kadr-Setup.exe --selftest dossier` installe, met à jour (d'une 0.1.0, et sans entrée dans Paramètres > Applications), désinstalle et teste les applis concurrentes dans un bac à sable, vérifie que le Kadr installé réussit son propre autotest, vérifie la détection de .NET 10 et la vérification de signature de Microsoft, puis enregistre les écrans de l'assistant (dont celui d'un PC sans .NET 10).
+`Kadr-Setup.exe --selftest folder` installs, updates (from a 0.1.0, and without a Settings > Apps entry), uninstalls and tests competing apps in a sandbox, checks that the installed Kadr passes its own self-test, checks the .NET 10 detection and Microsoft's signature verification, then saves the wizard screens (including the one for a PC without .NET 10).
 
-## Organisation du code
+## Code layout
 
-| Fichier | Rôle |
+| File | Role |
 | --- | --- |
-| `App.xaml.cs` | Démarrage, instance unique, raccourcis, choix de l'installateur, réglages |
-| `Settings.cs`, `Theme.cs` | Réglages enregistrés, thèmes et accent, cadre des fenêtres (Mica) |
-| `HotkeyManager.cs` | Raccourcis globaux et crochet Impr. écran / Win+Maj+S |
-| `UiKit.cs`, `Glass.cs` | Fenêtre style Mac, contrôles des réglages, verre dépoli |
-| `OverlayWindow.cs`, `OverlayView.cs`, `ChromeLayer.cs`, `Annotations.cs` | Écran de capture et annotation |
-| `Redactor.cs`, `Ocr.cs` | Masquage des infos sensibles, OCR local |
-| `Recipes.cs` | Recettes, copie, style Mac |
-| `ScrollCapture.cs` | Défilement et assemblage |
-| `Recorder.cs`, `GifWriter.cs`, `MediaFoundation.cs` | Enregistrement, GIF, lecture et écriture MP4 |
-| `Clip.cs`, `ClipWindow.cs` | Montage : extrait, copier, enregistrer, supprimer |
-| `SettingsWindow.cs`, `HistoryWindow.xaml`, `ResultWindow.cs`, `TrayIcon.cs`, `Toast.cs`, `PinWindow.cs` | Fenêtres, menu, notifications |
-| `SelfTest.cs`, `LiveTests.cs` | Autotests |
-| `Setup\` | Installateur (.NET Framework 4.8) : `Engine.cs` (installation, mise à jour, applis concurrentes), `Runtime.cs` (.NET 10 de Microsoft), `MainWindow.xaml` (assistant style Mac), `SetupTheme.cs`, `SelfTest.cs` |
+| `App.xaml.cs` | Startup, single instance, shortcuts, installer choices, settings, updates |
+| `Settings.cs`, `Theme.cs` | Saved settings, themes and accent, window frame (Mica) |
+| `HotkeyManager.cs` | Global shortcuts, keyboard hook that runs first, shortcut test |
+| `FileNames.cs` | File names from the editable template |
+| `Updater.cs`, `UpdateWindow.cs` | New version on GitHub, verified download, update |
+| `UiKit.cs`, `Glass.cs` | Mac-style window, settings controls, frosted glass |
+| `OverlayWindow.cs`, `OverlayView.cs`, `ChromeLayer.cs`, `Annotations.cs` | Capture screen and annotation |
+| `Redactor.cs`, `Ocr.cs` | Masking of sensitive info, local OCR |
+| `Recipes.cs` | Recipes, copy, Mac style |
+| `ScrollCapture.cs` | Scrolling and stitching |
+| `Recorder.cs`, `GifWriter.cs`, `MediaFoundation.cs`, `InputOverlay.cs` | Recording, GIF, MP4 reading and writing, clicks and keys in the frames |
+| `Clip.cs`, `ClipWindow.cs` | Editor: excerpt, copy, save, delete |
+| `SettingsWindow.cs`, `HistoryWindow.xaml`, `ResultWindow.cs`, `TrayIcon.cs`, `Toast.cs`, `PinWindow.cs` | Windows, menu, notifications |
+| `Native.cs` | Win32 calls: GDI capture, windows, foreground |
+| `SelfTest.cs`, `LiveTests.cs` | Self-tests |
+| `Setup\` | Installer (.NET Framework 4.8): `Engine.cs` (install, update, competing apps), `Runtime.cs` (Microsoft .NET 10), `MainWindow.xaml` (Mac-style wizard), `SetupTheme.cs`, `SelfTest.cs` |
 
-## Pas encore dans Kadr
+## Not in Kadr yet
 
-Son dans les vidéos, défilement horizontal, signature de l'installateur (au premier lancement, Windows SmartScreen affiche « Windows a protégé votre ordinateur » : Informations complémentaires > Exécuter quand même).
+Sound in videos, horizontal scrolling, a signed installer (on first launch, Windows SmartScreen shows "Windows protected your PC": More info > Run anyway).
 
-## Licence
+## License
 
-**Tous droits réservés (all rights reserved).** Voir [LICENSE](LICENSE).
+**All rights reserved.** The code is visible, but copying, modifying or redistributing it without the author's permission is not allowed. The installers published in the [Releases](../../releases/latest) are free to use. Details in [LICENSE](LICENSE).

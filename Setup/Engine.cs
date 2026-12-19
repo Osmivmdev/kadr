@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace KadrSetup
 {
-    /// <summary>Erreur dont le message s'affiche tel quel à l'utilisateur.</summary>
+    /// <summary>Error whose message is shown as is to the user.</summary>
     public sealed class SetupException : Exception
     {
         public SetupException(string message) : base(message) { }
@@ -24,13 +24,13 @@ namespace KadrSetup
         public bool MakeDefault = true;
         public bool StartWithWindows = true;
         public bool DesktopShortcut;
-        /// <summary>Apparence choisie dans l'assistant : "auto", "light", "dark" ; accent : "kadr", "windows" ou #RRGGBB.</summary>
+        /// <summary>Appearance chosen in the wizard: "auto", "light", "dark"; accent: "kadr", "windows" or #RRGGBB.</summary>
         public string ThemeMode = "auto", Accent = "kadr";
-        /// <summary>Faux pour une mise à jour express : Kadr garde ses réglages actuels.</summary>
+        /// <summary>False for an express update: Kadr keeps its current settings.</summary>
         public bool WriteChoices = true;
     }
 
-    /// <summary>Une autre appli de capture installée sur le PC.</summary>
+    /// <summary>Another capture app installed on the PC.</summary>
     public sealed class Competitor
     {
         public string Name, DisplayName, Version, Publisher, UninstallString, DisplayIcon, KeyPath;
@@ -49,13 +49,13 @@ namespace KadrSetup
 
     public struct ProgressInfo
     {
-        /// <summary>De 0 à 1 ; négatif = durée inconnue.</summary>
+        /// <summary>From 0 to 1; negative = unknown duration.</summary>
         public double Fraction;
         public string Text;
         public ProgressInfo(double fraction, string text) { Fraction = fraction; Text = text; }
     }
 
-    /// <summary>Faut-il passer par un second processus pour les fichiers (droits administrateur) ?</summary>
+    /// <summary>Does file handling need a second process (administrator rights)?</summary>
     public enum ChildMode { Auto, Never, PlainForTest }
 
     public sealed class ExistingInstall
@@ -72,19 +72,19 @@ namespace KadrSetup
 
     public sealed class InstallResult
     {
-        /// <summary>Le réglage Windows « Impr. écran ouvre l'Outil Capture » était activé et vient d'être coupé.</summary>
+        /// <summary>The Windows setting "Print Screen opens the Snipping Tool" was on and has just been turned off.</summary>
         public bool PrintScreenChanged;
     }
 
     public sealed class UninstallResult
     {
-        /// <summary>Le réglage Windows d'avant l'installation (Impr. écran → Outil Capture) a été remis.</summary>
+        /// <summary>The Windows setting from before the installation (Print Screen → Snipping Tool) was restored.</summary>
         public bool PrintScreenRestored;
     }
 
     /// <summary>
-    /// Où l'installation écrit en dehors de son dossier : le vrai système,
-    /// ou un bac à sable (registre et dossiers de test) pour l'autotest.
+    /// Where the installation writes outside its folder: the real system,
+    /// or a sandbox (registry and test folders) for the self-test.
     /// </summary>
     public sealed class Target
     {
@@ -157,10 +157,10 @@ namespace KadrSetup
         // =====================================================================
 
         /// <summary>
-        /// Kadr déjà installé sur ce PC ? Dans l'ordre : l'entrée de Paramètres > Applications (pour l'utilisateur,
-        /// puis pour tous), le dossier noté par la dernière installation, les dossiers habituels, puis un Kadr
-        /// installé en train de tourner. Une entrée dont le dossier a disparu est ignorée.
-        /// Ainsi l'installateur met à jour l'installation existante au lieu d'en créer une seconde.
+        /// Kadr already installed on this PC? In order: the Settings > Apps entry (for the user,
+        /// then for everyone), the folder recorded by the last installation, the usual folders, then a
+        /// running installed Kadr. An entry whose folder is gone is ignored.
+        /// This way the installer updates the existing installation instead of creating a second one.
         /// </summary>
         public static ExistingInstall FindExisting(Target t)
         {
@@ -194,7 +194,7 @@ namespace KadrSetup
             }
             foreach (string dir in candidates.Where(d => !string.IsNullOrEmpty(d)).Select(d => d.TrimEnd('\\')).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                // Une installation a son désinstalleur et sa liste de fichiers ; une copie de développement non.
+                // An installation has its uninstaller and its file list; a development copy does not.
                 if (File.Exists(Path.Combine(dir, ExeName)) && File.Exists(Path.Combine(dir, ManifestName)))
                     return new ExistingInstall { Dir = dir, Version = FileVersion(dir), AllUsers = IsMachineWide(dir) };
             }
@@ -211,7 +211,7 @@ namespace KadrSetup
             catch { return "?"; }
         }
 
-        /// <summary>Dossiers des Kadr.exe qui tournent dans cette session (installés ou non).</summary>
+        /// <summary>Folders of the Kadr.exe processes running in this session (installed or not).</summary>
         public static List<string> FindRunningKadr()
         {
             var dirs = new List<string>();
@@ -232,7 +232,7 @@ namespace KadrSetup
             return dirs.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        /// <summary>Compare deux versions « 0.2.0 » ; négatif si a est plus ancienne que b.</summary>
+        /// <summary>Compares two "0.2.0" versions; negative if a is older than b.</summary>
         public static int CompareVersions(string a, string b)
         {
             System.Version va, vb;
@@ -252,7 +252,7 @@ namespace KadrSetup
             "Ashampoo Snap", "Apowersoft Screen Capture", "Nimbus Capture", "Xnapper"
         };
 
-        /// <summary>Applis de capture installées (lues dans Paramètres > Applications, pour l'utilisateur et pour tous).</summary>
+        /// <summary>Installed capture apps (read from Settings > Apps, for the user and for everyone).</summary>
         public static List<Competitor> FindCompetitors(Target t)
         {
             var found = new List<Competitor>();
@@ -303,8 +303,8 @@ namespace KadrSetup
         }
 
         /// <summary>
-        /// Lance le programme de désinstallation de l'appli (le sien, avec sa propre fenêtre : l'utilisateur
-        /// garde la main), attend qu'il se termine puis vérifie que l'appli a bien disparu de la liste.
+        /// Runs the app's uninstall program (its own, with its own window: the user
+        /// stays in control), waits for it to finish, then checks that the app is gone from the list.
         /// </summary>
         public static bool UninstallCompetitor(Competitor c)
         {
@@ -327,7 +327,7 @@ namespace KadrSetup
                 Log.Write($"{c.DisplayName} : lancement impossible ({ex.Message}).");
                 return false;
             }
-            // Certains désinstalleurs se relancent depuis %TEMP% et rendent la main tout de suite.
+            // Some uninstallers restart from %TEMP% and return right away.
             for (int i = 0; i < 80; i++)
             {
                 if (!c.StillInstalled) { Log.Write($"{c.DisplayName} désinstallé."); return true; }
@@ -337,7 +337,7 @@ namespace KadrSetup
             return false;
         }
 
-        /// <summary>Sépare « "C:\x\unins000.exe" /SILENT » ou « MsiExec.exe /I{…} » en programme et arguments.</summary>
+        /// <summary>Splits ""C:\x\unins000.exe" /SILENT" or "MsiExec.exe /I{…}" into program and arguments.</summary>
         public static (string Exe, string Args) SplitCommand(string cmd)
         {
             cmd = (cmd ?? "").Trim();
@@ -352,11 +352,11 @@ namespace KadrSetup
             return space > 0 ? (cmd.Substring(0, space), cmd.Substring(space + 1)) : (cmd, "");
         }
 
-        /// <summary>Choix proposés par défaut : ceux de la dernière installation, sinon les recommandés.</summary>
+        /// <summary>Choices offered by default: those of the last installation, otherwise the recommended ones.</summary>
         public static Choices ReadChoices(Target t, ExistingInstall existing)
         {
             var c = new Choices();
-            // Apparence actuelle de Kadr (réglages de l'utilisateur), pour la proposer telle quelle
+            // Current appearance of Kadr (user settings), to offer it unchanged
             try
             {
                 string json = Path.Combine(t.RoamingData, "settings.json");
@@ -382,7 +382,7 @@ namespace KadrSetup
             return c;
         }
 
-        /// <summary>Vérifie le dossier saisi ; renvoie un message d'erreur, ou null s'il convient.</summary>
+        /// <summary>Checks the typed folder; returns an error message, or null if it is fine.</summary>
         public static string ValidateDir(string input, long requiredBytes, out string fullPath, int longestFile = 0)
         {
             fullPath = null;
@@ -403,7 +403,7 @@ namespace KadrSetup
             if (IsUnder(full, Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
                 return "Choisissez un dossier en dehors de Windows.";
             if (File.Exists(full)) return "Un fichier porte déjà ce nom.";
-            // Windows limite un chemin complet à 260 caractères : certains fichiers de Kadr ne pourraient pas être écrits.
+            // Windows limits a full path to 260 characters: some Kadr files could not be written.
             if (full.Length + 1 + Math.Max(longestFile, 40) > 259)
                 return $"Ce chemin est trop long pour Windows ({full.Length} caractères). Choisissez un dossier plus court, comme C:\\Outils\\Kadr.";
 
@@ -419,7 +419,7 @@ namespace KadrSetup
             return null;
         }
 
-        /// <summary>Vrai si on ne peut pas écrire dans ce dossier sans droits administrateur.</summary>
+        /// <summary>True if this folder cannot be written without administrator rights.</summary>
         public static bool NeedsAdmin(string dir)
         {
             if (Native.IsElevated) return false;
@@ -436,7 +436,7 @@ namespace KadrSetup
             catch (IOException) { return false; }
         }
 
-        /// <summary>Installation pour tous les utilisateurs (Program Files, ou tout dossier protégé).</summary>
+        /// <summary>Installation for all users (Program Files, or any protected folder).</summary>
         public static bool IsMachineWide(string dir)
         {
             return IsUnder(dir, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles))
@@ -445,7 +445,7 @@ namespace KadrSetup
                 || NeedsAdmin(dir);
         }
 
-        /// <summary>Appli de capture connue qui tourne et garde souvent Impr. écran.</summary>
+        /// <summary>Known capture app that is running and often keeps Print Screen.</summary>
         public static string FindConflictingApp()
         {
             var known = new[] { ("ShareX", "ShareX"), ("Lightshot", "Lightshot"), ("Greenshot", "Greenshot"), ("Snagit32", "Snagit"),
@@ -504,7 +504,7 @@ namespace KadrSetup
             return result;
         }
 
-        /// <summary>Partie « fichiers » : copie, désinstalleur, menu Démarrer, entrée dans Paramètres > Applications.</summary>
+        /// <summary>"Files" part: copy, uninstaller, Start menu, Settings > Apps entry.</summary>
         public static void InstallFiles(string dir, bool allUsers, Target t, Payload payload, Action<ProgressInfo> report)
         {
             report = report ?? (_ => { });
@@ -548,7 +548,7 @@ namespace KadrSetup
             Retry(uninstaller, () => Payload.WriteStub(payload.ExePath, uninstaller));
             installed.Add(UninstallerName);
 
-            // Fichiers d'une version précédente qui n'existent plus dans celle-ci
+            // Files of a previous version that no longer exist in this one
             var keep = new HashSet<string>(installed, StringComparer.OrdinalIgnoreCase);
             var stale = previous.Where(p => !keep.Contains(p)).ToList();
             foreach (string rel in stale)
@@ -583,7 +583,7 @@ namespace KadrSetup
             Log.Write($"Fichiers installés : {installed.Count} ({FormatSize(total)}), anciens retirés : {stale.Count}, pour tous={allUsers}");
         }
 
-        /// <summary>Partie « utilisateur » : Bureau, démarrage, touche Impr. écran. Jamais en administrateur.</summary>
+        /// <summary>"User" part: Desktop, startup, Print Screen key. Never elevated.</summary>
         static InstallResult ApplyUserChoices(InstallOptions o, Target t)
         {
             var result = new InstallResult();
@@ -593,7 +593,7 @@ namespace KadrSetup
             if (o.DesktopShortcut) Native.CreateShortcut(desk, exe, o.Dir, Description);
             else if (File.Exists(desk) && ShortcutPointsInto(desk, o.Dir)) TryDelete(desk);
 
-            // Kadr doit tourner pour qu'Impr. écran l'ouvre : « par défaut » implique le lancement au démarrage.
+            // Kadr must be running for Print Screen to open it: "default" implies starting with Windows.
             bool startup = o.StartWithWindows || o.MakeDefault;
             using (var run = t.UserRoot.CreateSubKey(RunSubKey))
             {
@@ -608,7 +608,7 @@ namespace KadrSetup
                 bool snippingMayOwnKey = !(current is int value && value == 0);
                 if (o.MakeDefault && snippingMayOwnKey)
                 {
-                    // On garde le réglage d'origine (une seule fois) pour le remettre à la désinstallation.
+                    // The original setting is kept (only once) to restore it at uninstall.
                     if (setup.GetValue(PrevPrintScreenValue) == null)
                         setup.SetValue(PrevPrintScreenValue, current == null ? "absent" : Convert.ToString(current, CultureInfo.InvariantCulture));
                     keyboard.SetValue(PrintScreenValue, 0, RegistryValueKind.DWord);
@@ -623,7 +623,7 @@ namespace KadrSetup
                 setup.SetValue("Version", Version);
                 if (o.WriteChoices)
                 {
-                    // Repris une fois par Kadr au démarrage (App.ApplySetupChoices), puis l'utilisateur garde la main.
+                    // Applied once by Kadr at startup (App.ApplySetupChoices), then the user stays in control.
                     setup.SetValue("Theme", o.ThemeMode ?? "auto");
                     setup.SetValue("Accent", o.Accent ?? "kadr");
                     setup.SetValue("ForcePrintScreen", o.MakeDefault ? 1 : 0, RegistryValueKind.DWord);
@@ -633,7 +633,7 @@ namespace KadrSetup
             return result;
         }
 
-        /// <summary>Remet le réglage Windows d'origine ; vrai si l'Outil Capture retrouve Impr. écran.</summary>
+        /// <summary>Restores the original Windows setting; true if the Snipping Tool gets Print Screen back.</summary>
         static bool RestorePrintScreen(RegistryKey setup, RegistryKey keyboard)
         {
             if (!(setup.GetValue(PrevPrintScreenValue) is string previous)) return false;
@@ -649,7 +649,7 @@ namespace KadrSetup
         }
 
         // =====================================================================
-        // Désinstallation
+        // Uninstall
         // =====================================================================
 
         public static UninstallResult Uninstall(string dir, bool allUsers, bool removeData, Target t, Action<ProgressInfo> report, string exePath, ChildMode mode)
@@ -700,7 +700,7 @@ namespace KadrSetup
             return result;
         }
 
-        /// <summary>Partie « fichiers » : seuls les fichiers listés à l'installation sont supprimés.</summary>
+        /// <summary>"Files" part: only the files listed at installation are deleted.</summary>
         public static void UninstallFiles(string dir, bool allUsers, Target t, Action<ProgressInfo> report)
         {
             report = report ?? (_ => { });
@@ -735,10 +735,10 @@ namespace KadrSetup
         // Outils
         // =====================================================================
 
-        /// <summary>Ferme Kadr s'il tourne dans cette session : poliment d'abord, de force sinon.</summary>
+        /// <summary>Closes Kadr if it runs in this session: politely first, by force otherwise.</summary>
         public static bool CloseRunningKadr(Target t)
         {
-            if (!t.IsReal) return false; // l'autotest ne touche jamais au Kadr de l'utilisateur
+            if (!t.IsReal) return false; // the self-test never touches the user's Kadr
             int session = Process.GetCurrentProcess().SessionId;
             var running = Process.GetProcessesByName("Kadr").Where(p => SafeSession(p) == session).ToList();
             if (running.Count == 0) return false;
@@ -775,7 +775,7 @@ namespace KadrSetup
         public static void LaunchKadr(string dir)
         {
             string exe = Path.Combine(dir, ExeName);
-            // Installateur lancé en administrateur : Kadr doit quand même démarrer en simple utilisateur.
+            // Installer running elevated: Kadr must still start as a standard user.
             if (Native.IsElevated) Process.Start(new ProcessStartInfo("explorer.exe", Quote(exe)) { UseShellExecute = true });
             else Process.Start(new ProcessStartInfo(exe, "--background") { UseShellExecute = true, WorkingDirectory = dir });
         }
@@ -797,7 +797,7 @@ namespace KadrSetup
             File.WriteAllLines(Path.Combine(dir, ManifestName), lines, new UTF8Encoding(false));
         }
 
-        /// <summary>Lance une étape dans un second processus (élevé si besoin) et attend son résultat.</summary>
+        /// <summary>Runs a step in a second process (elevated if needed) and waits for its result.</summary>
         static void RunChild(string exePath, string args, bool elevate, Target t, string declinedMessage)
         {
             string resultFile = Path.Combine(Path.GetTempPath(), "kadr-setup-" + Guid.NewGuid().ToString("N") + ".txt");
@@ -836,7 +836,7 @@ namespace KadrSetup
             return target != null && IsUnder(target, dir);
         }
 
-        /// <summary>Chemin dans le dossier d'installation, ou null s'il en sortirait.</summary>
+        /// <summary>Path inside the installation folder, or null if it would leave it.</summary>
         static string SafeCombine(string root, string rel)
         {
             if (string.IsNullOrEmpty(rel) || Path.IsPathRooted(rel)) return null;
@@ -845,7 +845,7 @@ namespace KadrSetup
             return full.StartsWith(root, NoCase) ? full : null;
         }
 
-        /// <summary>Supprime les dossiers devenus vides parmi ceux qui contenaient ces fichiers.</summary>
+        /// <summary>Deletes the folders left empty among those that held these files.</summary>
         static void PruneDirs(string root, IEnumerable<string> files, bool removeRoot)
         {
             var dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

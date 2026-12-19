@@ -2,11 +2,11 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <!-- Sans version de Windows dans la cible : pas de projection complète du SDK Windows (24 Mo).
-         Les quelques API WinRT utilisées sont projetées dans Kadr.dll (voir plus bas). -->
+    <!-- No Windows version in the target: no full projection of the Windows SDK (24 MB).
+         The few WinRT APIs used are projected into Kadr.dll (see below). -->
     <TargetFramework>net10.0-windows</TargetFramework>
-    <!-- Kadr utilise le .NET 10 de Microsoft installé sur le PC (l'installateur s'en charge) ;
-         une version majeure plus récente convient aussi. -->
+    <!-- Kadr uses Microsoft's .NET 10 installed on the PC (the installer takes care of it);
+         a newer major version works too. -->
     <SelfContained>false</SelfContained>
     <RollForward>Major</RollForward>
     <UseWPF>true</UseWPF>
@@ -19,21 +19,26 @@
     <RootNamespace>Kadr</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>kadr.ico</ApplicationIcon>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <Product>Kadr</Product>
     <Description>Capture d'écran style Lightshot, en mieux</Description>
     <TieredPGO>true</TieredPGO>
-    <!-- WPF : la gestion DPI par écran vient du manifeste -->
+    <!-- WPF: per-monitor DPI handling comes from the manifest -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <!-- Kadr est en français : inutile d'embarquer les traductions du framework dans les autres langues -->
+    <!-- Kadr is in French: no need to ship the framework translations for other languages -->
     <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
-    <!-- L'installateur (Setup) et sa sortie (dist) sont des projets à part -->
+    <!-- The installer (Setup) and its output (dist) are separate projects -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Setup\**;dist\**</DefaultItemExcludes>
+    <!-- Builds carry no machine-specific path: sources are mapped to neutral roots, and the debug
+         symbols live inside Kadr.dll (stack traces keep their line numbers, no .pdb is shipped). -->
+    <DebugType>embedded</DebugType>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=C:\src\Kadr,$(NuGetPackageRoot)=C:\nuget\</PathMap>
   </PropertyGroup>
 
-  <!-- Projection WinRT limitée à l'OCR (la vidéo passe par Media Foundation), compilée dans Kadr.dll :
-       ni Microsoft.Windows.SDK.NET.dll ni WinRT.Runtime.dll à livrer. -->
+  <!-- WinRT projection limited to OCR (video goes through Media Foundation), compiled into Kadr.dll:
+       neither Microsoft.Windows.SDK.NET.dll nor WinRT.Runtime.dll to ship. -->
   <PropertyGroup>
     <CsWinRTEmbedded>true</CsWinRTEmbedded>
     <CsWinRTWindowsMetadata>10.0.26100.0</CsWinRTWindowsMetadata>
@@ -66,7 +71,7 @@
       Windows.Graphics.Imaging.BitmapPlaneDescription;
       Windows.Graphics.Imaging.IBitmapBuffer;
     </CsWinRTIncludes>
-    <!-- Les API WinRT utilisées existent depuis Windows 10 2004 : l'installateur l'exige déjà. -->
+    <!-- The WinRT APIs used exist since Windows 10 2004: the installer already requires it. -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>

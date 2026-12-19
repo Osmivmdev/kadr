@@ -14,8 +14,8 @@ using System.Windows.Threading;
 namespace Kadr
 {
     /// <summary>
-    /// Montage d'un enregistrement : aperçu, frise pour ne garder qu'un extrait, puis Enregistrer, Copier (sans
-    /// rien enregistrer) ou Supprimer. Fermer la fenêtre enregistre, pour ne jamais perdre un enregistrement.
+    /// Recording editor: preview, filmstrip to keep only an excerpt, then Save, Copy (without
+    /// saving anything) or Delete. Closing the window saves, so a recording is never lost.
     /// </summary>
     public sealed class ClipWindow : MacWindow
     {
@@ -54,7 +54,7 @@ namespace Kadr
             head.Children.Add(_detail);
             root.Children.Add(head);
 
-            // Aperçu : image réduite (toujours), la vraie vidéo par-dessus quand elle joue
+            // Preview: downscaled frame (always), the real video on top while it plays
             var stage = new Border { Margin = new Thickness(20, 0, 20, 0), CornerRadius = new CornerRadius(10), ClipToBounds = true, Cursor = Cursors.Hand };
             stage.SetResourceReference(Border.BackgroundProperty, "KadrField");
             var stageGrid = new Grid { Margin = new Thickness(14) };
@@ -191,7 +191,7 @@ namespace Kadr
             long t = _media != null && _media.Opacity > 0 ? (long)_media.Position.TotalMilliseconds : _clockBase + _clock.ElapsedMilliseconds;
             if (t >= _bar.End || t < _bar.Start - 50)
             {
-                // en boucle sur l'extrait
+                // looping on the excerpt
                 t = _bar.Start;
                 _clockBase = t;
                 _clock.Restart();
@@ -308,8 +308,8 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Frise du montage : images de l'enregistrement, extrait gardé encadré de deux poignées, tête de lecture.
-    /// Glisser une poignée règle le début ou la fin ; cliquer ou glisser ailleurs déplace la tête de lecture.
+    /// Editor filmstrip: frames of the recording, kept excerpt framed by two handles, playhead.
+    /// Dragging a handle sets the start or the end; clicking or dragging elsewhere moves the playhead.
     /// </summary>
     public sealed class TrimBar : FrameworkElement
     {
@@ -367,7 +367,7 @@ namespace Kadr
             dc.PushClip(clip);
             dc.DrawRectangle(field, null, track);
 
-            // Frise : des vignettes côte à côte, chacune prise à l'instant qu'elle couvre
+            // Filmstrip: thumbnails side by side, each taken at the time it covers
             double aspect = _clip.Height > 0 ? (double)_clip.Width / _clip.Height : 16.0 / 9;
             double tileW = Math.Max(24, track.Height * aspect);
             int tiles = Math.Max(1, (int)Math.Ceiling(track.Width / tileW));
@@ -386,7 +386,7 @@ namespace Kadr
             if (xe < track.Right) dc.DrawRectangle(dim, null, new Rect(xe, 0, track.Right - xe, track.Height));
             dc.Pop();
 
-            // Cadre de l'extrait et poignées
+            // Excerpt frame and handles
             var sel = new Rect(xs - HandleW, 0, xe - xs + 2 * HandleW, track.Height);
             var frame = new StreamGeometry { FillRule = FillRule.EvenOdd };
             using (var g = frame.Open())
@@ -401,7 +401,7 @@ namespace Kadr
             dc.DrawGeometry(null, chevron, Geometry.Parse(FormattableString.Invariant($"M{xs - 5},{my - 6} L{xs - 9},{my} L{xs - 5},{my + 6}")));
             dc.DrawGeometry(null, chevron, Geometry.Parse(FormattableString.Invariant($"M{xe + 5},{my - 6} L{xe + 9},{my} L{xe + 5},{my + 6}")));
 
-            // Tête de lecture
+            // Playhead
             double xp = X(_pos);
             var head = new Pen(Brushes.White, 2);
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), null, new Rect(xp - 2, -3, 4, track.Height + 6));
@@ -449,7 +449,7 @@ namespace Kadr
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
         {
-            if (_drag == Drag.End) Position = _start; // on revoit l'extrait depuis son début
+            if (_drag == Drag.End) Position = _start; // the excerpt is replayed from its start
             _drag = Drag.None;
             ReleaseMouseCapture();
         }

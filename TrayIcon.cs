@@ -14,7 +14,7 @@ using WF = System.Windows.Forms;
 
 namespace Kadr
 {
-    /// <summary>Icône dans la zone de notification : clic gauche pour capturer, clic droit pour le menu.</summary>
+    /// <summary>Notification area icon: left click for the menu, right click to capture.</summary>
     public sealed class TrayIcon : IDisposable
     {
         public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -29,10 +29,11 @@ namespace Kadr
         {
             _app = app;
             _icon = new WF.NotifyIcon { Icon = AppIcon, Text = "Kadr · Impr. écran pour capturer", Visible = true };
+            // Click: the menu (settings, history…); right click: an area capture right away.
             _icon.MouseUp += (s, e) =>
             {
-                if (e.Button == WF.MouseButtons.Left) app.StartCapture(CaptureMode.Region, 150);
-                else if (e.Button == WF.MouseButtons.Right) ShowMenu();
+                if (e.Button == WF.MouseButtons.Left) ShowMenu();
+                else if (e.Button == WF.MouseButtons.Right) app.StartCapture(CaptureMode.Region, 150);
             };
             Theme.Changed += RefreshIcon;
             RefreshIcon();
@@ -76,7 +77,7 @@ namespace Kadr
             else key.DeleteValue("Kadr", false);
         }
 
-        /// <summary>Le viseur de Kadr aux couleurs de l'accent.</summary>
+        /// <summary>Kadr's viewfinder in the accent colors.</summary>
         static SD.Icon CreateIcon(Color accent)
         {
             using var bmp = new SD.Bitmap(32, 32);
@@ -109,7 +110,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Menu de la zone de notification, façon menu macOS : arrondi, translucide, raccourcis alignés à droite.</summary>
+    /// <summary>Notification area menu, macOS style: rounded, translucent, shortcuts right-aligned.</summary>
     public sealed class TrayMenu : Window
     {
         readonly App _app;
@@ -144,8 +145,16 @@ namespace Kadr
             version.VerticalAlignment = VerticalAlignment.Center;
             header.Children.Add(version);
             items.Children.Add(header);
+            var hint = Ui.Text("Clic droit sur l'icône : capture d'une zone", 11.5, null, "KadrMuted");
+            hint.Margin = new Thickness(14, -2, 14, 8);
+            items.Children.Add(hint);
             items.Children.Add(Sep());
 
+            if (Updater.Available is ReleaseInfo update)
+            {
+                items.Children.Add(Item(Icons.Download, $"Mettre à jour Kadr ({update.Version.ToString(3)})", "", () => UpdateWindow.ShowFor(update, s, true)));
+                items.Children.Add(Sep());
+            }
             if (Recorder.Current != null)
             {
                 items.Children.Add(Item(Icons.Record, "Arrêter l'enregistrement", "", () => Recorder.Current?.Stop(), danger: true));

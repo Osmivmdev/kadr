@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace KadrSetup
 {
-    /// <summary>Couleurs de l'assistant (mêmes clés que Kadr) : clair ou sombre comme Windows, accent au choix.</summary>
+    /// <summary>Wizard colors (same keys as Kadr): light or dark like Windows, accent of choice.</summary>
     static class SetupTheme
     {
         public static readonly Color KadrBlue = Color.FromRgb(0x3D, 0x7B, 0xFF);
@@ -105,7 +105,7 @@ namespace KadrSetup
 
         public static bool BackdropSupported => Environment.OSVersion.Version.Build >= 22621;
 
-        /// <summary>Cadre Windows 11 : coins arrondis, mode sombre, matière Mica sous la fenêtre.</summary>
+        /// <summary>Windows 11 frame: rounded corners, dark mode, Mica material under the window.</summary>
         public static void StyleWindow(Window w)
         {
             var hwnd = new WindowInteropHelper(w).Handle;
@@ -115,7 +115,7 @@ namespace KadrSetup
             DwmSetWindowAttribute(hwnd, 33, ref round, 4);
             int border = IsDark ? 0x003C3C3F : 0x00D2D2D7;
             DwmSetWindowAttribute(hwnd, 34, ref border, 4);
-            // Sans menu système, Windows ne dessine plus ses boutons –, □, × par-dessus les feux tricolores.
+            // Without a system menu, Windows no longer draws its –, □, × buttons over the traffic lights.
             int style = GetWindowLong(hwnd, -16);
             if ((style & 0x00080000) != 0)
             {

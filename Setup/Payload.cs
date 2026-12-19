@@ -8,9 +8,9 @@ using System.Text;
 namespace KadrSetup
 {
     /// <summary>
-    /// Le paquet de Kadr (un zip) collé à la fin de l'exe d'installation :
-    /// [installateur][zip][longueur du zip sur 8 octets]["KADRPKG1"].
-    /// Le désinstalleur est l'installateur sans le paquet, donc quelques centaines de Ko.
+    /// The Kadr package (a zip) appended to the end of the setup exe:
+    /// [installer][zip][zip length on 8 bytes]["KADRPKG1"].
+    /// The uninstaller is the installer without the package, so a few hundred KB.
     /// </summary>
     public sealed class Payload
     {
@@ -19,19 +19,19 @@ namespace KadrSetup
         public string ExePath { get; private set; }
         public long Offset { get; private set; }
         public long Length { get; private set; }
-        /// <summary>Taille de l'installateur seul, sans le paquet.</summary>
+        /// <summary>Size of the installer alone, without the package.</summary>
         public long StubLength => Offset;
 
         long _uncompressed = -1;
         int _fileCount = -1, _longestPath;
 
-        /// <summary>Taille des fichiers de Kadr une fois installés.</summary>
+        /// <summary>Size of the Kadr files once installed.</summary>
         public long UncompressedSize { get { Measure(); return _uncompressed; } }
         public int FileCount { get { Measure(); return _fileCount; } }
-        /// <summary>Longueur du plus long chemin relatif du paquet (limite de 260 caractères de Windows).</summary>
+        /// <summary>Length of the longest relative path in the package (Windows 260-character limit).</summary>
         public int LongestPath { get { Measure(); return _longestPath; } }
 
-        /// <summary>Lit la fin de l'exe ; null s'il ne contient pas de paquet (cas du désinstalleur).</summary>
+        /// <summary>Reads the end of the exe; null if it holds no package (the uninstaller case).</summary>
         public static Payload Find(string exePath)
         {
             try
@@ -80,7 +80,7 @@ namespace KadrSetup
             }
         }
 
-        /// <summary>Copie l'installateur sans le paquet (sert de désinstalleur).</summary>
+        /// <summary>Copies the installer without the package (used as the uninstaller).</summary>
         public static void WriteStub(string exePath, string dest)
         {
             var payload = Find(exePath);
@@ -100,7 +100,7 @@ namespace KadrSetup
         }
     }
 
-    /// <summary>Fenêtre en lecture seule sur une partie d'un flux.</summary>
+    /// <summary>Read-only window over part of a stream.</summary>
     sealed class SubStream : Stream
     {
         readonly Stream _inner;
@@ -158,7 +158,7 @@ namespace KadrSetup
         }
     }
 
-    /// <summary>Journal de l'installation, dans %TEMP%\Kadr-Setup.log.</summary>
+    /// <summary>Installation log, in %TEMP%\Kadr-Setup.log.</summary>
     static class Log
     {
         public static readonly string FilePath = Path.Combine(Path.GetTempPath(), "Kadr-Setup.log");

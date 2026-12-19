@@ -13,11 +13,11 @@ using System.Windows.Threading;
 namespace Kadr
 {
     /// <summary>
-    /// Clics et raccourcis dans les vidéos et les GIF : un cercle qui s'élargit à chaque clic (un point plein
-    /// tant que le bouton reste enfoncé) et les raccourcis en touches, en bas de la zone.
-    /// Les lettres tapées seules ne sont jamais montrées (mots de passe) : seulement les raccourcis
-    /// (avec Ctrl, Alt ou Win) et les touches spéciales (Entrée, Échap, Tab, Suppr, flèches, F1…).
-    /// Tout est dessiné dans les images enregistrées, rien à l'écran.
+    /// Clicks and shortcuts in videos and GIFs: a ring that widens at each click (a solid dot
+    /// while the button stays down) and shortcuts drawn as keys at the bottom of the area.
+    /// Letters typed alone are never shown (passwords): only shortcuts
+    /// (with Ctrl, Alt or Win) and special keys (Enter, Esc, Tab, Delete, arrows, F1…).
+    /// Everything is drawn into the recorded frames, nothing on screen.
     /// </summary>
     public sealed class InputOverlay : IDisposable
     {
@@ -58,9 +58,9 @@ namespace Kadr
 
         public bool Active => _showClicks || _showKeys;
 
-        // ------------------------------------------------------------------ événements
+        // ------------------------------------------------------------------ events
 
-        /// <summary>Bouton de souris enfoncé ou relâché, en pixels de l'écran.</summary>
+        /// <summary>Mouse button pressed or released, in screen pixels.</summary>
         internal void OnButton(Point screen, bool down, bool right)
         {
             if (!_showClicks) return;
@@ -78,7 +78,7 @@ namespace Kadr
             lock (_lock) _cursor = screen;
         }
 
-        /// <summary>Touche enfoncée (vk) avec l'état des modificateurs ; la répétition automatique est ignorée.</summary>
+        /// <summary>Key pressed (vk) with the modifier state; auto-repeat is ignored.</summary>
         internal void OnKeyDown(int vk, bool ctrl, bool alt, bool shift, bool win, bool altGr)
         {
             if (!_showKeys) return;
@@ -87,8 +87,8 @@ namespace Kadr
         }
 
         /// <summary>
-        /// Les touches à montrer, ou null pour une frappe ordinaire (lettre, chiffre, Maj + lettre, AltGr + touche) :
-        /// celles-là ne s'affichent jamais, elles peuvent former un mot de passe.
+        /// The keys to show, or null for ordinary typing (letter, digit, Shift + letter, AltGr + key):
+        /// those are never shown, they may spell a password.
         /// </summary>
         internal static string[] Describe(int vk, bool ctrl, bool alt, bool shift, bool win, bool altGr)
         {
@@ -108,7 +108,7 @@ namespace Kadr
 
         static bool IsModifier(int vk) => vk is 0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5 or 0x5B or 0x5C or 0x14 or 0x90 or 0x91;
 
-        /// <summary>Touches qui ne tapent pas de texte : montrées même seules.</summary>
+        /// <summary>Keys that do not type text: shown even alone.</summary>
         static bool IsSpecial(int vk) => vk is 0x0D or 0x1B or 0x09 or 0x2E or 0x2D or 0x2C or (>= 0x21 and <= 0x28) or (>= 0x70 and <= 0x87);
 
         static string KeyName(int vk)
@@ -160,7 +160,7 @@ namespace Kadr
                 count = _repeat;
             }
             int seq = Interlocked.Increment(ref _renderSeq);
-            // Le texte se dessine avec WPF, sur le fil de l'interface (quelques millisecondes).
+            // The text is drawn with WPF, on the UI thread (a few milliseconds).
             _ui.BeginInvoke(DispatcherPriority.Send, new Action(() =>
             {
                 try
@@ -173,7 +173,7 @@ namespace Kadr
             }));
         }
 
-        /// <summary>Pastille des touches : fond sombre arrondi, une touche claire par élément.</summary>
+        /// <summary>Key badge: dark rounded background, one light key per element.</summary>
         Badge RenderBadge(string[] keys, int count)
         {
             double fs = Math.Clamp(_zone.Height * 0.042, 12, 28);
@@ -220,9 +220,9 @@ namespace Kadr
             return new Badge { Px = px, W = w, H = h };
         }
 
-        // ------------------------------------------------------------------ dessin dans les images
+        // ------------------------------------------------------------------ drawing into the frames
 
-        /// <summary>Dessine clics et touches dans une image BGRA opaque de la zone (appelé à chaque image).</summary>
+        /// <summary>Draws clicks and keys into an opaque BGRA frame of the area (called for each frame).</summary>
         public void Draw(byte[] px, int w, int h)
         {
             if (!Active) return;
@@ -289,7 +289,7 @@ namespace Kadr
             }
         }
 
-        /// <summary>Anneau lissé, avec un liseré sombre pour rester visible sur fond clair.</summary>
+        /// <summary>Anti-aliased ring, with a dark rim so it stays visible on light backgrounds.</summary>
         static void Ring(byte[] px, int w, int h, double cx, double cy, double r, double thick, Color c, double alpha)
         {
             if (alpha <= 0.01) return;
@@ -320,7 +320,7 @@ namespace Kadr
             }
         }
 
-        // ------------------------------------------------------------------ crochets souris et clavier
+        // ------------------------------------------------------------------ mouse and keyboard hooks
 
         const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14, WM_QUIT = 0x12;
         const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
@@ -350,7 +350,7 @@ namespace Kadr
         uint _threadId;
         IntPtr _mouseHook, _keyHook;
 
-        /// <summary>Pose les crochets sur un fil à part (avec sa boucle de messages). Ils ne bloquent jamais rien.</summary>
+        /// <summary>Installs the hooks on a separate thread (with its message loop). They never block anything.</summary>
         public bool Start()
         {
             if (!Active) return false;
@@ -377,7 +377,7 @@ namespace Kadr
         internal bool Hooked => (_showClicks && _mouseHook != IntPtr.Zero) || (_showKeys && _keyHook != IntPtr.Zero);
 
         int _mouseSeen, _keysSeen;
-        /// <summary>Pour les essais : événements reçus par les crochets (souris, clavier).</summary>
+        /// <summary>For the tests: events received by the hooks (mouse, keyboard).</summary>
         internal (int Mouse, int Keys) Seen => (_mouseSeen, _keysSeen);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -392,8 +392,8 @@ namespace Kadr
         [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
 
         /// <summary>
-        /// Pour les essais : la souris bouge d'un pixel puis revient, et une touche non attribuée (0xE8) :
-        /// sans effet sur les fenêtres, pour vérifier que Windows livre bien les événements aux crochets.
+        /// For the tests: the mouse moves one pixel and back, plus an unassigned key (0xE8):
+        /// no effect on windows, to check that Windows really delivers events to the hooks.
         /// </summary>
         internal static void PokeForTest()
         {
@@ -444,7 +444,7 @@ namespace Kadr
                     int msg = wParam.ToInt32();
                     if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
                     {
-                        if (_keysDown.Add(k.vkCode)) // pas la répétition automatique
+                        if (_keysDown.Add(k.vkCode)) // not auto-repeat
                         {
                             bool altGr = Down(0xA5) && Down(0x11);
                             OnKeyDown(k.vkCode, Down(0x11) && !altGr, Down(0x12) && !altGr, Down(0x10), Down(0x5B) || Down(0x5C), altGr);

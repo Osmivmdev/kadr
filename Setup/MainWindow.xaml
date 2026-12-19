@@ -18,7 +18,7 @@
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
-    <!-- ===== Barre latérale : feux, icône, étapes ===== -->
+    <!-- ===== Sidebar: lights, icon, steps ===== -->
     <Border Background="{DynamicResource KadrSidebar}" BorderBrush="{DynamicResource KadrSeparator}" BorderThickness="0,0,1,0">
       <Grid Margin="0,0,0,22">
         <Grid.RowDefinitions>
@@ -61,12 +61,12 @@
         <DockPanel Grid.Row="3" Margin="22,0,16,0" TextElement.Foreground="{DynamicResource KadrMuted}">
           <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" VerticalAlignment="Top" Margin="-2,-2,7,0"
                 Data="M5.5,9.5 H14.5 V16.5 H5.5 Z M7.5,9.5 V7 A2.5,2.5 0 0 1 12.5,7 V9.5"/>
-          <TextBlock Text="Kadr reste sur votre PC : il ne se connecte jamais à Internet." TextWrapping="Wrap" FontSize="11.5" LineHeight="16"/>
+          <TextBlock Text="Kadr reste sur votre PC : il ne se connecte à Internet que pour vérifier ses mises à jour." TextWrapping="Wrap" FontSize="11.5" LineHeight="16"/>
         </DockPanel>
       </Grid>
     </Border>
 
-    <!-- ===== Partie droite : titre, page dans un panneau, boutons ===== -->
+    <!-- ===== Right part: title, page inside a panel, buttons ===== -->
     <Grid Grid.Column="1">
       <Grid.RowDefinitions>
         <RowDefinition Height="52"/>
@@ -93,7 +93,7 @@
                 <TextBlock x:Name="UpgradeText" TextWrapping="Wrap" LineHeight="18"/>
               </DockPanel>
             </Border>
-            <!-- .NET 10 de Microsoft absent : téléchargé pendant l'installation -->
+            <!-- Microsoft .NET 10 missing: downloaded during the installation -->
             <Border x:Name="RuntimeBanner" Style="{StaticResource InfoBanner}" Margin="0,12,0,0" Visibility="Collapsed">
               <DockPanel>
                 <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" VerticalAlignment="Top" Margin="0,-1,10,0" Data="M10,3 V12.5 M6.5,9 L10,12.5 L13.5,9 M4,15.5 H16"/>
@@ -172,7 +172,7 @@
             </Border>
           </StackPanel>
 
-          <!-- Réglages -->
+          <!-- Settings -->
           <StackPanel x:Name="PageOptions" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Réglages de départ"/>
             <TextBlock Style="{StaticResource Lead}" Text="Tout se change ensuite dans les Réglages de Kadr."/>
@@ -254,7 +254,7 @@
             </DockPanel>
           </StackPanel>
 
-          <!-- Résumé -->
+          <!-- Summary -->
           <StackPanel x:Name="PageDone" Visibility="Collapsed">
             <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource KadrSuccessSoft}" HorizontalAlignment="Left">
               <Path Data="M15,26.5 L22,33.5 L37,18.5" Stroke="{DynamicResource KadrSuccess}" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
@@ -288,7 +288,7 @@
             <TextBox x:Name="LogPathBox" Style="{StaticResource PathBox}" IsReadOnly="True"/>
           </StackPanel>
 
-          <!-- Désinstallation -->
+          <!-- Uninstall -->
           <StackPanel x:Name="PageUninstall" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Désinstaller Kadr ?"/>
             <TextBlock x:Name="UninstallLead" Style="{StaticResource Lead}"/>

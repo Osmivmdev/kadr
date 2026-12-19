@@ -11,7 +11,7 @@ using WinOcr = Windows.Media.Ocr;
 
 namespace Kadr
 {
-    /// <summary>Un mot lu par l'OCR, avec sa position dans l'image (pixels).</summary>
+    /// <summary>A word read by the OCR, with its position in the image (pixels).</summary>
     public sealed class OcrWord
     {
         public string Text;
@@ -24,18 +24,18 @@ namespace Kadr
         public string Text => string.Join(" ", Words.Select(w => w.Text));
     }
 
-    /// <summary>Reconnaissance de texte 100 % locale, avec le moteur OCR intégré à Windows.</summary>
+    /// <summary>100% local text recognition, with the OCR engine built into Windows.</summary>
     public static class Ocr
     {
-        /// <returns>Le texte lu, une chaîne vide s'il n'y en a pas, ou null si aucune langue OCR n'est installée.</returns>
+        /// <returns>The text read, an empty string if there is none, or null if no OCR language is installed.</returns>
         public static async Task<string> RecognizeAsync(BitmapSource image)
         {
             var lines = await RecognizeLinesAsync(image);
             return lines == null ? null : string.Join(Environment.NewLine, lines.Select(l => l.Text));
         }
 
-        /// <returns>Les lignes et leurs mots positionnés, ou null si aucune langue OCR n'est installée.</returns>
-        /// <param name="zoom">Agrandissement imposé (le masquage relit l'image agrandie pour ne rien manquer).</param>
+        /// <returns>The lines and their positioned words, or null if no OCR language is installed.</returns>
+        /// <param name="zoom">Forced magnification (masking reads the image again, magnified, so nothing is missed).</param>
         public static async Task<List<OcrLine>> RecognizeLinesAsync(BitmapSource image, double zoom = 0)
         {
             var engine = WinOcr.OcrEngine.TryCreateFromUserProfileLanguages();
@@ -49,7 +49,7 @@ namespace Kadr
             else if (zoom > 0)
                 f = Math.Min(zoom, Math.Min(max / src.PixelWidth, max / src.PixelHeight));
             else if (src.PixelHeight < 400 && src.PixelWidth * 2 <= max && src.PixelHeight * 2 <= max)
-                f = 2; // les petits textes se lisent mieux agrandis
+                f = 2; // small text reads better magnified
             if (f != 1)
             {
                 var scaled = new TransformedBitmap(src, new ScaleTransform(f, f));
@@ -62,8 +62,8 @@ namespace Kadr
             var srcPixels = new byte[sw * sh * 4];
             bgra.CopyPixels(srcPixels, sw * 4, 0);
 
-            // Marge autour de l'image, de la couleur du fond : l'OCR de Windows ignore souvent
-            // une ligne de texte collée au bord de l'image.
+            // Margin around the image, in the background color: the Windows OCR often ignores
+            // a line of text touching the image edge.
             int m = (int)Math.Min(32, Math.Max(0, (max - Math.Max(sw, sh)) / 2));
             int w = sw + 2 * m, h = sh + 2 * m, stride = w * 4;
             var pixels = new byte[stride * h];
@@ -90,7 +90,7 @@ namespace Kadr
             return lines;
         }
 
-        /// <summary>Attend une opération WinRT (sans les extensions de la grosse projection du SDK Windows).</summary>
+        /// <summary>Awaits a WinRT operation (without the extensions of the large Windows SDK projection).</summary>
         static Task<T> AsTask<T>(Windows.Foundation.IAsyncOperation<T> op)
         {
             var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -107,7 +107,7 @@ namespace Kadr
             return tcs.Task;
         }
 
-        /// <summary>Copie des pixels BGRA dans l'image de Windows, par son tampon mémoire (IMemoryBufferByteAccess).</summary>
+        /// <summary>Copies BGRA pixels into the Windows bitmap, through its memory buffer (IMemoryBufferByteAccess).</summary>
         static unsafe void CopyInto(WinImaging.SoftwareBitmap bitmap, byte[] px, int w, int h)
         {
             using var buffer = bitmap.LockBuffer(WinImaging.BitmapBufferAccessMode.Write);
@@ -133,7 +133,7 @@ namespace Kadr
             finally { Marshal.Release(unknown); }
         }
 
-        /// <summary>Couleur la plus fréquente parmi les pixels du bord (le fond, le plus souvent).</summary>
+        /// <summary>Most frequent color among the edge pixels (usually the background).</summary>
         static uint BackgroundColor(byte[] px, int w, int h)
         {
             var counts = new Dictionary<uint, int>();

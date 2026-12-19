@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 namespace Kadr
 {
     /// <summary>
-    /// Lit une vidéo image par image avec Media Foundation (le décodeur de Windows) : dimensions, durée et
-    /// images BGRA de haut en bas. Sert à découper les vidéos et à vérifier celles qu'on produit.
+    /// Reads a video frame by frame with Media Foundation (the Windows decoder): size, duration and
+    /// top-down BGRA frames. Used to trim videos and to check the ones Kadr produces.
     /// </summary>
     public sealed class VideoReader : IDisposable
     {
@@ -46,10 +46,10 @@ namespace Kadr
 
             var pv = new MF.PropVariant();
             if (_reader.GetPresentationAttribute(MediaSource, MF.PdDuration, ref pv) >= 0)
-                Duration = TimeSpan.FromTicks(pv.Value); // unités de 100 ns, comme les ticks
+                Duration = TimeSpan.FromTicks(pv.Value); // 100 ns units, like ticks
         }
 
-        /// <summary>Image suivante (BGRA, de haut en bas) et son instant ; null à la fin de la vidéo.</summary>
+        /// <summary>Next frame (BGRA, top-down) and its time; null at the end of the video.</summary>
         public byte[] ReadFrame(out TimeSpan time)
         {
             time = TimeSpan.Zero;
@@ -57,7 +57,7 @@ namespace Kadr
             {
                 MF.Check(_reader.ReadSample(FirstVideo, 0, out _, out int flags, out long ts, out var sample));
                 if ((flags & EndOfStream) != 0) { if (sample != null) Marshal.ReleaseComObject(sample); return null; }
-                if (sample == null) continue; // trou dans le flux : on demande la suivante
+                if (sample == null) continue; // gap in the stream: ask for the next one
                 time = TimeSpan.FromTicks(ts);
                 try
                 {
@@ -71,11 +71,11 @@ namespace Kadr
                             int abs = Math.Abs(_stride);
                             for (int y = 0; y < Height; y++)
                             {
-                                // pas négatif : image rangée de bas en haut
+                                // negative stride: bottom-up frame
                                 int src = _stride >= 0 ? y * abs : (Height - 1 - y) * abs;
                                 Marshal.Copy(data + src, px, y * Width * 4, Width * 4);
                             }
-                            for (int i = 3; i < px.Length; i += 4) px[i] = 255; // RGB32 : 4e octet indéfini
+                            for (int i = 3; i < px.Length; i += 4) px[i] = 255; // RGB32: 4th byte undefined
                             return px;
                         }
                         finally { buffer.Unlock(); }
@@ -86,7 +86,7 @@ namespace Kadr
             }
         }
 
-        /// <summary>Se place un peu avant l'instant donné (la lecture reprend à l'image clé précédente).</summary>
+        /// <summary>Seeks slightly before the given time (reading resumes at the previous key frame).</summary>
         public void Seek(TimeSpan at)
         {
             var pv = new MF.PropVariant { Type = 20, Value = Math.Max(0, at.Ticks - TimeSpan.FromMilliseconds(200).Ticks) }; // VT_I8
@@ -94,7 +94,7 @@ namespace Kadr
             MF.Check(_reader.SetCurrentPosition(ref none, ref pv));
         }
 
-        /// <summary>Image affichée à l'instant donné (la première dont l'instant l'atteint).</summary>
+        /// <summary>Frame shown at the given time (the first one whose time reaches it).</summary>
         public byte[] FrameAt(TimeSpan at)
         {
             Seek(at);
@@ -115,8 +115,8 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Écrit une vidéo MP4 (H.264) avec Media Foundation : l'encodeur de Windows, matériel quand il existe.
-    /// Les images arrivent en BGRA de haut en bas, chacune avec son instant.
+    /// Writes an MP4 video (H.264) with Media Foundation: the Windows encoder, hardware when available.
+    /// Frames arrive as top-down BGRA, each with its time.
     /// </summary>
     public sealed class VideoWriter : IDisposable
     {
@@ -155,7 +155,7 @@ namespace Kadr
             MF.Check(input.SetUINT64(MF.FrameSize, size));
             MF.Check(input.SetUINT64(MF.FrameRate, rate));
             MF.Check(input.SetUINT64(MF.PixelAspectRatio, square));
-            MF.Check(input.SetUINT32(MF.DefaultStride, width * 4)); // pas positif : image de haut en bas
+            MF.Check(input.SetUINT32(MF.DefaultStride, width * 4)); // positive stride: top-down frame
             MF.Check(_writer.SetInputMediaType(_stream, input, null));
             Marshal.ReleaseComObject(input);
             MF.Check(_writer.BeginWriting());
@@ -163,7 +163,7 @@ namespace Kadr
 
         public static int Bitrate(int width, int height, int fps) => (int)Math.Clamp((long)width * height * fps / 6, 1_500_000, 24_000_000);
 
-        /// <summary>Ajoute une image affichée à partir de timeMs (jusqu'à l'image suivante).</summary>
+        /// <summary>Adds a frame shown from timeMs (until the next frame).</summary>
         public void AddFrame(byte[] bgra, long timeMs)
         {
             long ticks = timeMs * 10_000;
@@ -195,7 +195,7 @@ namespace Kadr
             finally { Marshal.ReleaseComObject(buffer); }
         }
 
-        /// <summary>Écrit la dernière image (qui dure jusqu'à endMs) et termine le fichier.</summary>
+        /// <summary>Writes the last frame (lasting until endMs) and finishes the file.</summary>
         public void Finish(long endMs)
         {
             if (_lastFrame != null) WritePending(Math.Max(endMs * 10_000, _lastTicks + 10_000_000L / Math.Max(1, _fps)));
@@ -209,7 +209,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Media Foundation : fonctions, identifiants et interfaces COM utilisés par Kadr.</summary>
+    /// <summary>Media Foundation: functions, ids and COM interfaces used by Kadr.</summary>
     static class MF
     {
         public static readonly Guid EnableVideoProcessing = new Guid("fb394f3d-ccf1-42ee-bbb3-f9b845d5681d");
@@ -257,8 +257,8 @@ namespace Kadr
         [DllImport("mfreadwrite.dll")] public static extern int MFCreateSourceReaderFromURL([MarshalAs(UnmanagedType.LPWStr)] string url, IMFAttributes attributes, out IMFSourceReader reader);
         [DllImport("mfreadwrite.dll")] public static extern int MFCreateSinkWriterFromURL([MarshalAs(UnmanagedType.LPWStr)] string url, IntPtr byteStream, IMFAttributes attributes, out IMFSinkWriter writer);
 
-        // Les interfaces COM déclarées en C# ne s'héritent pas : chaque table reprend toutes les méthodes, dans
-        // l'ordre de Windows. Les méthodes jamais appelées gardent leur place sans signature utile.
+        // COM interfaces declared in C# do not inherit: each table lists every method, in
+        // Windows order. Methods never called keep their slot without a useful signature.
         [ComImport, Guid("2cd2d921-c447-44a7-a13c-4adabfc247e3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         public interface IMFAttributes
         {

@@ -1,12 +1,12 @@
 ﻿<#
-  Fabrique dist\Kadr-Setup-<version>.exe :
-    1. publie Kadr pour le .NET 10 de Microsoft (l'installateur l'installe s'il manque) : quelques Mo ;
-    2. compresse le tout en un paquet zip ;
-    3. compile l'installateur (.NET Framework 4.8, déjà présent dans Windows 10 et 11) ;
-    4. colle le paquet à la fin de l'installateur ;
-    5. lance l'autotest de l'installateur (désactivable avec -SkipTests).
+  Builds dist\Kadr-Setup-<version>.exe:
+    1. publishes Kadr for Microsoft's .NET 10 (the installer installs it when missing): a few MB;
+    2. compresses everything into a zip package;
+    3. compiles the installer (.NET Framework 4.8, already present in Windows 10 and 11);
+    4. appends the package to the end of the installer;
+    5. runs the installer self-test (can be skipped with -SkipTests).
 
-  Usage :  powershell -ExecutionPolicy Bypass -File build-installer.ps1
+  Usage:  powershell -ExecutionPolicy Bypass -File build-installer.ps1
 #>
 param(
     [switch]$SkipTests
@@ -47,7 +47,7 @@ try {
         $in = [IO.File]::OpenRead($part)
         try { $in.CopyTo($fs) } finally { $in.Dispose() }
     }
-    # Fin du fichier : longueur du paquet (8 octets) puis la signature KADRPKG1
+    # End of the file: package length (8 bytes), then the KADRPKG1 signature
     $length = [BitConverter]::GetBytes([Int64](Get-Item $zip).Length)
     $magic = [Text.Encoding]::ASCII.GetBytes('KADRPKG1')
     $fs.Write($length, 0, 8)
@@ -59,7 +59,7 @@ Write-Host ("Installateur prêt : {0} ({1:N1} Mo)" -f $out, $size)
 
 if (-not $SkipTests) {
     Write-Host "Autotest de l'installateur (bac à sable, ~30 s)..."
-    # Dossier court : la limite de 260 caractères de Windows s'applique aussi au bac à sable
+    # Short folder: the 260-character Windows limit also applies to the sandbox
     $testDir = Join-Path ([IO.Path]::GetTempPath()) 'kadr-setup-autotest'
     $p = Start-Process -FilePath $out -ArgumentList '--selftest', "`"$testDir`"" -Wait -PassThru
     Get-Content (Join-Path $testDir 'rapport.txt') -Encoding UTF8

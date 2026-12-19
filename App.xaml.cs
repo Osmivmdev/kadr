@@ -29,7 +29,7 @@ namespace Kadr
 
         public bool IsQuitting { get; private set; }
 
-        /// <summary>Pour l'autotest : réglages de démonstration (jamais enregistrés chez l'utilisateur).</summary>
+        /// <summary>For the self-test: demo settings (never saved on the user's machine).</summary>
         internal void TestSetSettings(AppSettings s) => Settings = s;
 
         protected override void OnStartup(StartupEventArgs e)
@@ -59,6 +59,21 @@ namespace Kadr
                 LiveTests.RunRecord(args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "kadr-enregistrement"));
                 return;
             }
+            if (args.Length > 0 && args[0] == "--focus-test")
+            {
+                LiveTests.RunFocus(args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "kadr-clavier"));
+                return;
+            }
+            if (args.Length > 0 && args[0] == "--focus-dummy")
+            {
+                LiveTests.RunFocusDummy();
+                return;
+            }
+            if (args.Length > 0 && args[0] == "--hotkey-test")
+            {
+                LiveTests.RunHotkeys(args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "kadr-raccourcis"));
+                return;
+            }
             if (args.Length > 0 && args[0] == "--window-test")
             {
                 LiveTests.RunWindows(args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "kadr-fenetres"));
@@ -73,9 +88,9 @@ namespace Kadr
             string user = Environment.UserName;
             _mutex = new Mutex(true, "Kadr.SingleInstance." + user, out bool firstInstance);
             _signal = new EventWaitHandle(false, EventResetMode.AutoReset, "Kadr.CaptureSignal." + user);
-            // Signal de fermeture : l'installateur et « Kadr.exe --quit » s'en servent pour fermer Kadr proprement.
+            // Quit signal: the installer and "Kadr.exe --quit" use it to close Kadr cleanly.
             _quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Kadr.QuitSignal." + user);
-            // Relancer Kadr (menu Démarrer, Bureau) ouvre ses Réglages : pas besoin de faire une capture pour y accéder.
+            // Launching Kadr again (Start menu, Desktop) opens its Settings: no capture needed to reach them.
             _settingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Kadr.SettingsSignal." + user);
             if (args.Contains("--quit"))
             {
@@ -85,7 +100,7 @@ namespace Kadr
             }
             if (!firstInstance)
             {
-                // Kadr tourne déjà : --capture lui demande une capture, sinon il ouvre ses Réglages.
+                // Kadr is already running: --capture asks it for a capture, otherwise it opens its Settings.
                 if (args.Contains("--capture")) _signal.Set();
                 else if (!args.Contains("--background")) _settingsSignal.Set();
                 Shutdown();
@@ -103,8 +118,10 @@ namespace Kadr
             ApplyHotkeys();
             bool prt = _hotkeys.IsActive(HotkeyIds.Region);
             Log.Write($"Démarrage v{Version}. Raccourcis actifs : {string.Join(", ", _hotkeys.Bindings.Where(_hotkeys.IsActive).Select(b => b.Key.Display))}"
-                    + $" ; crochet Impr. écran : {(_hotkeys.HookActive ? "oui" : "non")}");
+                    + $" ; crochet clavier : {(_hotkeys.HookActive ? "oui" : "non")}");
             StartHotkeyRetry();
+            AnnounceUpdateDone();
+            StartUpdateChecks();
 
             var listener = new Thread(() =>
             {
@@ -129,20 +146,20 @@ namespace Kadr
             {
                 Warmup();
                 _overlay.Prepare();
-                if (args.Contains("--smoke-test")) Quit(); // vérifie le démarrage complet puis quitte proprement
+                if (args.Contains("--smoke-test")) Quit(); // checks the full startup, then quits cleanly
             }), DispatcherPriority.ApplicationIdle);
             Dispatcher.BeginInvoke(new Action(() => Welcome(prt)), DispatcherPriority.ApplicationIdle);
             if (args.Contains("--capture")) Dispatcher.BeginInvoke(new Action(() => StartCapture(CaptureMode.Region)), DispatcherPriority.ApplicationIdle);
-            // Lancé à la main (menu Démarrer, Bureau) : les Réglages s'ouvrent. Au démarrage de Windows (--background) : rien.
+            // Launched by hand (Start menu, Desktop): the Settings open. At Windows startup (--background): nothing.
             bool manual = args.Length == 0;
             if (args.Contains("--settings") || manual) Dispatcher.BeginInvoke(new Action(() => ShowSettings()), DispatcherPriority.ApplicationIdle);
         }
 
-        // ------------------------------------------------------------------ réglages
+        // ------------------------------------------------------------------ settings
 
         /// <summary>
-        /// Choix faits dans l'installateur (apparence, accent, Impr. écran prioritaire) : repris une seule fois
-        /// par passage de l'installateur, pour ne pas écraser ce que l'utilisateur change ensuite dans les Réglages.
+        /// Choices made in the installer (appearance, accent, Print Screen priority): applied once per
+        /// installer run, so they never overwrite what the user changes later in the Settings.
         /// </summary>
         void ApplySetupChoices()
         {
@@ -166,7 +183,7 @@ namespace Kadr
                 Dispatcher.BeginInvoke(new Action(() => Theme.Apply(Settings)));
         }
 
-        /// <summary>Appelé par la fenêtre Réglages après chaque changement.</summary>
+        /// <summary>Called by the Settings window after each change.</summary>
         public void OnSettingsChanged(bool hotkeys = false, bool theme = false)
         {
             if (theme) Theme.Apply(Settings);
@@ -186,10 +203,10 @@ namespace Kadr
                 if (section != null) _settingsWindow.ShowSection(section);
                 if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
             }
-            _settingsWindow.Activate();
+            Native.BringToFront(_settingsWindow);
         }
 
-        /// <summary>Ouvre les réglages une fois l'écran de capture refermé.</summary>
+        /// <summary>Opens the settings once the capture screen is closed.</summary>
         public void ShowSettingsLater(string section) => Dispatcher.BeginInvoke(new Action(() => ShowSettings(section)), DispatcherPriority.Background);
 
         // ------------------------------------------------------------------ raccourcis
@@ -218,7 +235,7 @@ namespace Kadr
                     Action = () => StartCapture(recipe.Instant ? CaptureMode.Recipe : CaptureMode.Region, 0, recipe)
                 });
             }
-            // Deux actions sur la même touche : la première l'emporte.
+            // Two actions on the same key: the first one wins.
             var unique = list.Where(b => !b.Key.IsEmpty).GroupBy(b => b.Key).Select(g => g.First()).ToList();
             _hotkeys.RegionFallback = () => StartCapture(CaptureMode.Region);
             _hotkeys.FullScreenFallback = () => StartCapture(CaptureMode.FullScreen);
@@ -232,11 +249,35 @@ namespace Kadr
 
         public IEnumerable<string> FailedHotkeys() => _hotkeys?.Failed.Select(b => b.Id) ?? Enumerable.Empty<string>();
 
+        /// <summary>Does Kadr really own the shortcut (granted by Windows, or held by the Print Screen hook)?</summary>
+        public bool HotkeyActive(string id) => TestHotkeyActive?.Invoke(id) ?? (_hotkeys != null && _hotkeys.IsActive(id));
+
+        /// <summary>Shortcut also reserved by another app (Kadr goes first).</summary>
+        public bool HotkeyShared(string id) => TestHotkeyShared?.Invoke(id) ?? (_hotkeys != null && _hotkeys.IsShared(id));
+        internal Func<string, bool> TestHotkeyShared;
+
+        /// <summary>For the self-test screens (no real shortcuts).</summary>
+        internal Func<string, bool> TestHotkeyActive;
+
+        /// <summary>For the keyboard test: the capture screen, as on a normal startup.</summary>
+        internal OverlayWindow TestPrepareOverlay() => _overlay ??= new OverlayWindow(Settings);
+
+        /// <summary>For the shortcut test: Kadr's real shortcuts, with the current settings.</summary>
+        internal HotkeyManager TestStartHotkeys()
+        {
+            _hotkeys = new HotkeyManager();
+            ApplyHotkeys();
+            return _hotkeys;
+        }
+
+        /// <summary>Settings test mode: received shortcuts are reported instead of run (null: end of the test).</summary>
+        public void SetHotkeyTest(Action<string, Hotkey> sink) { if (_hotkeys != null) _hotkeys.TestSink = sink; }
+
         public void SuspendHotkeys(bool on) { if (_hotkeys != null) _hotkeys.Suspended = on; }
 
         /// <summary>
-        /// Toutes les 5 s : reprend les raccourcis libérés par une autre appli, et repose le crochet Impr. écran
-        /// quand une appli de capture vient de démarrer (elle a pu poser son propre crochet devant le nôtre).
+        /// Every 5 s: takes back the shortcuts released by another app, and reinstalls the Print Screen hook
+        /// when a capture app has just started (it may have installed its own hook in front of ours).
         /// </summary>
         void StartHotkeyRetry()
         {
@@ -254,11 +295,11 @@ namespace Kadr
                 }
                 string conflict = HotkeyManager.FindConflictingApp();
                 if (conflict != null && conflict != _lastConflict && _hotkeys.HookActive)
-                {
-                    _hotkeys.RefreshHook();
-                    Log.Write($"{conflict} vient de démarrer : crochet Impr. écran reposé devant le sien.");
-                }
+                    Log.Write($"{conflict} vient de démarrer : crochet de Kadr reposé devant le sien.");
                 _lastConflict = conflict;
+                // Every 5 s the hook is reinstalled: an app started after Kadr (Discord, mouse software…)
+                // can no longer swallow its shortcuts before it.
+                if (_hotkeys.HookActive) _hotkeys.RefreshHook();
             };
             _retryTimer.Start();
         }
@@ -290,7 +331,7 @@ namespace Kadr
             }
         }
 
-        /// <summary>Réglage Windows 11 « Utiliser Impr. écran pour ouvrir la capture d'écran » (1 = activé).</summary>
+        /// <summary>Windows 11 setting "Use the Print screen key to open screen capture" (1 = on).</summary>
         static bool WindowsSnippingOwnsPrintScreen()
         {
             try
@@ -309,13 +350,81 @@ namespace Kadr
             StartCapture(mode);
         }
 
+        // ------------------------------------------------------------------ updates
+
+        DispatcherTimer _updateTimer;
+        Version _updateShown;
+
+        /// <summary>First startup after an update: a notification says so.</summary>
+        void AnnounceUpdateDone()
+        {
+            string before = Settings.LastRunVersion;
+            if (before == Version) return;
+            Settings.LastRunVersion = Version;
+            Settings.Save();
+            if (string.IsNullOrEmpty(before)) return;
+            Log.Write($"Mise à jour faite : {before} → {Version}");
+            Dispatcher.BeginInvoke(new Action(() => Toast.Show($"Kadr est à jour : {Version}", "Les nouveautés sont sur la page des versions.", 6000, "Nouveautés",
+                                                               () => Updater.OpenPage())), DispatcherPriority.ApplicationIdle);
+        }
+
+        /// <summary>
+        /// A single check, when Kadr starts (with the PC). At startup the network sometimes comes up after
+        /// Kadr: without a connection, two more tries (2 then 7 minutes later), then nothing until the next startup.
+        /// </summary>
+        void StartUpdateChecks()
+        {
+            var delays = new[] { TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(7) };
+            int attempt = 0;
+            _updateTimer = new DispatcherTimer { Interval = delays[0] };
+            _updateTimer.Tick += async (s, e) =>
+            {
+                _updateTimer.Stop();
+                if (!Settings.CheckUpdates) return;
+                var r = await Updater.CheckAsync();
+                if (Updater.LastFailedNetwork && ++attempt < delays.Length)
+                {
+                    _updateTimer.Interval = delays[attempt];
+                    _updateTimer.Start();
+                    return;
+                }
+                OfferUpdate(r);
+            };
+            _updateTimer.Start();
+        }
+
+        /// <summary>Opens the update window (once per version and per session, never during a capture).</summary>
+        void OfferUpdate(ReleaseInfo r)
+        {
+            if (r == null || r.Version.ToString(3) == Settings.SkippedVersion || r.Version.Equals(_updateShown)) return;
+            bool busy = (_overlay?.IsOpen ?? false) || _starting || Recorder.Current != null || ScrollCapture.Running || ClipWindow.Current != null;
+            if (busy)
+            {
+                // During a capture or a recording: offered again one minute later
+                var later = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+                later.Tick += (s, e) => { later.Stop(); OfferUpdate(r); };
+                later.Start();
+                return;
+            }
+            _updateShown = r.Version;
+            UpdateWindow.ShowFor(r, Settings, activate: false);
+        }
+
+        /// <summary>From the menu or the Settings: check right away (and open the window if there is something newer).</summary>
+        public async System.Threading.Tasks.Task<ReleaseInfo> CheckUpdatesNow()
+        {
+            var r = await Updater.CheckAsync();
+            if (r != null) UpdateWindow.ShowFor(r, Settings, activate: true);
+            return r;
+        }
+
         public void StartCapture(CaptureMode mode, int delayMs = 0, Recipe recipe = null)
         {
             if (_overlay == null) return;
             if (Recorder.Current != null || ScrollCapture.Running) return;
             if (_overlay.IsOpen || _starting)
             {
-                _overlay.Activate();
+                if (_overlay.IsOpen) Native.BringToFront(_overlay); else _overlay.Activate();
                 return;
             }
             if (delayMs > 0)
@@ -348,8 +457,8 @@ namespace Kadr
         }
 
         /// <summary>
-        /// Préchauffe l'overlay hors écran au démarrage (compilation JIT, polices, styles),
-        /// pour que la toute première capture s'ouvre aussi vite que les suivantes.
+        /// Warms up the overlay off screen at startup (JIT compilation, fonts, styles),
+        /// so the very first capture opens as fast as the next ones.
         /// </summary>
         static void Warmup()
         {
@@ -379,13 +488,13 @@ namespace Kadr
                 view.AddAnnotation(new TextAnnotation(System.Windows.Media.Colors.OrangeRed, new Point(40, 40), "Kadr", 20));
                 Draw();
                 view.Compose();
-                ScreenCapture.Capture(); // initialise GDI ; l'image est jetée aussitôt
+                ScreenCapture.Capture(); // initializes GDI; the image is dropped right away
                 Log.Write($"Préchauffage : {sw.ElapsedMilliseconds} ms");
             }
             catch (Exception ex) { Log.Write("Préchauffage : " + ex.Message); }
         }
 
-        /// <summary>Mesure réelle : ouvre et referme l'overlay plusieurs fois, sans rien enregistrer.</summary>
+        /// <summary>Real measurement: opens and closes the overlay several times, without saving anything.</summary>
         async void RunLatencyTest(string reportPath)
         {
             var lines = new System.Text.StringBuilder();
@@ -436,7 +545,7 @@ namespace Kadr
             else
             {
                 if (_history.WindowState == WindowState.Minimized) _history.WindowState = WindowState.Normal;
-                _history.Activate();
+                Native.BringToFront(_history);
             }
         }
 

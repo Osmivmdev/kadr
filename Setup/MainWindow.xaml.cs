@@ -21,12 +21,12 @@ namespace KadrSetup
     public enum SetupPage { Welcome, Location, Options, Apps, Progress, Done, Error, Uninstall }
 
     /// <summary>
-    /// Assistant « style Mac » (comme le Programme d'installation de macOS) : étapes à gauche, page dans un panneau,
-    /// boutons Revenir / Continuer. Si Kadr est déjà installé, il est mis à jour au même endroit (jamais une seconde installation).
+    /// "Mac-style" wizard (like the macOS Installer): steps on the left, page inside a panel,
+    /// Back / Continue buttons. If Kadr is already installed, it is updated in place (never a second installation).
     /// </summary>
     public partial class MainWindow : Window
     {
-        // Icônes (carré de 20)
+        // Icons (20-unit square)
         const string IconPerson = "M6.5,6.5 A3.5,3.5 0 1 0 13.5,6.5 A3.5,3.5 0 1 0 6.5,6.5 Z M3.5,17 C4.2,13.6 6.8,12 10,12 C13.2,12 15.8,13.6 16.5,17";
         const string IconShield = "M10,2.5 L16,4.8 V9.6 C16,13.2 13.4,15.9 10,17.4 C6.6,15.9 4,13.2 4,9.6 V4.8 Z";
         const string IconInfo = "M3,10 A7,7 0 1 0 17,10 A7,7 0 1 0 3,10 Z M10,9 V14 M10,6.3 V6.4";
@@ -44,7 +44,7 @@ namespace KadrSetup
         readonly HashSet<Competitor> _toRemove = new HashSet<Competitor>();
         readonly List<string> _runningCopies = new List<string>();
         readonly DispatcherTimer _validateTimer;
-        readonly int _versionOrder; // < 0 : version installée plus ancienne
+        readonly int _versionOrder; // < 0: installed version is older
 
         List<SetupPage> _flow = new List<SetupPage>();
         SetupPage _page;
@@ -139,7 +139,7 @@ namespace KadrSetup
         }
 
         // =====================================================================
-        // Introduction : installation, mise à jour ou réinstallation
+        // Introduction: installation, update or reinstallation
         // =====================================================================
 
         void FillWelcome()
@@ -189,7 +189,7 @@ namespace KadrSetup
             }
         }
 
-        /// <summary>Étapes : complètes pour une première installation, express pour une mise à jour.</summary>
+        /// <summary>Steps: complete for a first installation, express for an update.</summary>
         void BuildFlow()
         {
             _flow = new List<SetupPage> { SetupPage.Welcome };
@@ -338,7 +338,7 @@ namespace KadrSetup
             }
         }
 
-        /// <summary>Liste des étapes, comme le Programme d'installation de macOS : une pastille par étape.</summary>
+        /// <summary>List of steps, like the macOS Installer: one dot per step.</summary>
         void RenderSteps()
         {
             Steps.Children.Clear();
@@ -359,7 +359,7 @@ namespace KadrSetup
         }
 
         // =====================================================================
-        // Réglages : apparence et accent (l'assistant change de couleur aussitôt)
+        // Settings: appearance and accent (the wizard changes color right away)
         // =====================================================================
 
         void SetTheme(string mode)
@@ -536,7 +536,7 @@ namespace KadrSetup
                 return;
             }
             if (picked == null) return;
-            // Comme la plupart des installateurs : on crée un sous-dossier Kadr dans le dossier choisi.
+            // Like most installers: a Kadr subfolder is created inside the chosen folder.
             if (!string.Equals(IOPath.GetFileName(picked.TrimEnd('\\')), "Kadr", StringComparison.OrdinalIgnoreCase))
                 picked = IOPath.Combine(picked, "Kadr");
             DirBox.Text = picked;
@@ -545,7 +545,7 @@ namespace KadrSetup
         }
 
         // =====================================================================
-        // Installation et désinstallation
+        // Installation and uninstall
         // =====================================================================
 
         async Task RunInstall()
@@ -564,7 +564,7 @@ namespace KadrSetup
                 DesktopShortcut = OptDesktop.IsChecked == true,
                 ThemeMode = _themeMode,
                 Accent = _accent,
-                // Mise à jour express : Kadr garde son apparence et ses réglages actuels.
+                // Express update: Kadr keeps its current appearance and settings.
                 WriteChoices = _existing == null || _customized
             };
             var remove = _competitors.Where(_toRemove.Contains).ToList();
@@ -599,7 +599,7 @@ namespace KadrSetup
             finally { _busy = false; }
         }
 
-        /// <summary>Télécharge .NET 10 chez Microsoft, vérifie la signature, l'installe (droits administrateur).</summary>
+        /// <summary>Downloads .NET 10 from Microsoft, verifies the signature, installs it (administrator rights).</summary>
         async Task InstallRuntime()
         {
             ProgressTitle.Text = "Téléchargement de .NET 10…";
@@ -737,14 +737,14 @@ namespace KadrSetup
         }
 
         // =====================================================================
-        // Aperçus pour l'autotest (rendu hors écran)
+        // Previews for the self-test (off-screen rendering)
         // =====================================================================
 
         internal FrameworkElement PreviewRoot
         {
             get
             {
-                Root.SetResourceReference(Panel.BackgroundProperty, "KadrWindowSolid"); // Mica n'existe pas hors écran
+                Root.SetResourceReference(Panel.BackgroundProperty, "KadrWindowSolid"); // Mica does not exist off screen
                 return Root;
             }
         }

@@ -1,49 +1,62 @@
-# Historique des versions
+# Version history
 
-## 0.4.0 — 9 décembre 2026
+## 0.4.1 — December 19, 2026
 
-- **Projecteur** (touche S) : tout s'assombrit sauf la zone tracée ; plusieurs projecteurs éclairent leurs zones ensemble. On dessine librement dedans, son bord se saisit pour le déplacer.
-- **Loupe-bulle** (touche G) : un détail agrandi trois fois dans une bulle reliée à sa place par un trait. On glisse du détail jusqu'à l'endroit voulu pour la bulle, ou un simple clic la pose à côté. Glisser la bulle la déplace seule, glisser le petit cercle change le détail agrandi. Sa taille suit l'épaisseur choisie. Les flous et masques posés sur le détail apparaissent aussi dans la bulle : rien de masqué n'y réapparaît en grand.
-- **Clics et raccourcis dans les vidéos et GIF** : un cercle jaune à chaque clic (rouge pour le clic droit), un point tant que le bouton reste enfoncé, et les raccourcis (Ctrl+C, Alt+Tab, Entrée…) en touches en bas de l'image. Les lettres tapées seules ne s'affichent jamais (mots de passe). Deux interrupteurs dans Réglages > Capture et vidéo.
-- Les flous restent sous les dessins : une flèche posée sur une zone floutée reste visible.
+- **The keyboard works as soon as the capture screen opens**: opened by a shortcut, Kadr did not always get the Windows foreground, and Ctrl+A (full screen), Esc, Enter… went to the previous window until a click. Kadr now takes the keyboard right away; so do the Settings and the history.
+- **Updates**: once, when Kadr starts with the PC, it checks GitHub for a newer version. A window offers it with what's new: "Mettre à jour" downloads the installer, verifies its digest (SHA-256 provided by GitHub), updates Kadr without losing anything, then restarts it. "Plus tard" (offered again at the next startup) or "Ignorer cette version". Setting in About, with "Vérifier maintenant". This is Kadr's only connection to the Internet.
+- **Every shortcut works**: they now go through Kadr's keyboard hook, reinstalled every 5 seconds, before the apps listening to the keyboard (Discord, mouse or gaming software…). Ctrl+Alt+S was swallowed this way before reaching Kadr.
+- **Shift+Print Screen** (full screen) recognized even with keyboards that send a fake Shift release right before Print Screen.
+- **Shortcut lights and test** (Settings > Shortcuts): green, Kadr owns the shortcut; orange, another app also reserved it and Kadr goes first; red, it does not work. "Tester les raccourcis" shows the combination received without running anything.
+- **Notification area icon**: a click opens the menu (Settings, history, captures…), a right click starts an area capture.
+- **File names**: `Photo_19-12-2026_14-32.png`, `Vidéo_19-12-2026_14-32.mp4`, `GIF_19-12-2026_14-32.gif` by default, then "(2)", "(3)" within the same minute. The template is editable (Settings > General): `{type}`, `{jour}`, `{mois}`, `{année}`, `{heure}`, `{minute}`, `{seconde}`, `{an}`, `{nom-du-jour}`, `{nom-du-mois}`, with ready-made templates (including "year first", which sorts well by name), editable Photo, Vidéo and GIF words, and a preview.
+- Each received shortcut is written to Kadr's log, along with the capture mode opened.
+- Builds carry no machine-specific path any more, and no separate debug file is shipped.
+- License: all rights reserved.
 
-## 0.3.1 — 9 décembre 2026
+## 0.4.0 — December 9, 2026
 
-- **Lignes qui suivent la souris désactivables** : les deux grands traits, horizontal et vertical, affichés pendant le tracé de la zone peuvent être retirés (Réglages > Capture et vidéo). La loupe reste.
+- **Spotlight** (S key): everything is dimmed except the drawn area; several spotlights light their areas together. Drawing inside stays free, its edge is grabbed to move it.
+- **Bubble loupe** (G key): a detail magnified three times in a bubble linked to where it comes from by a line. Drag from the detail to where the bubble should go, or a single click places it next to it. Dragging the bubble moves it alone, dragging the small circle changes the magnified detail. Its size follows the chosen thickness. Blurs and masks placed on the detail also show in the bubble: nothing masked reappears enlarged.
+- **Clicks and shortcuts in videos and GIFs**: a yellow ring at each click (red for a right click), a dot while the button stays down, and shortcuts (Ctrl+C, Alt+Tab, Enter…) drawn as keys at the bottom of the frame. Letters typed alone are never shown (passwords). Two toggles in Settings > Capture and video.
+- Blurs stay below the drawings: an arrow placed on a blurred area stays visible.
 
-## 0.3.0 — 9 décembre 2026
+## 0.3.1 — December 9, 2026
 
-- **Montage des vidéos et des GIF** : à la fin d'un enregistrement, une fenêtre montre l'aperçu et une frise. Deux poignées (ou « 3 s · 5 s · 10 s ») gardent seulement un extrait.
-- **Copier sans enregistrer, ou supprimer** : « Copier » met l'extrait dans le presse-papiers sans rien ranger dans Vidéos\Kadr ; « Supprimer » jette l'enregistrement. Réglage « Après un enregistrement » : ouvrir le montage, enregistrer directement ou copier seulement.
-- **Installateur de 1,9 Mo au lieu de 72 Mo** : Kadr utilise le .NET 10 de Microsoft ; s'il manque, l'installateur le télécharge chez Microsoft, vérifie sa signature et l'installe.
-- **Réglages sans faire de capture** : rouvrir Kadr depuis le menu Démarrer (ou le Bureau) ouvre ses Réglages. Au démarrage de Windows, Kadr reste discret.
-- **Zone sans trait** (option) : seules les poignées marquent la zone choisie.
-- Vidéo encodée et relue par Media Foundation ; durées des GIF exactes (plus de dérive à l'arrondi).
+- **Lines following the mouse can be turned off**: the two long lines, horizontal and vertical, shown while drawing the area can be removed (Settings > Capture and video). The magnifier stays.
 
-## 0.2.1 — 7 décembre 2026
+## 0.3.0 — December 9, 2026
 
-- **Barre avant la capture** : en bas de l'écran, avant même de tracer la zone : zone, défilement, vidéo, GIF, sélection automatique des fenêtres, écran entier et Réglages.
-- **Impr. écran et Win+Maj+S réservées à Kadr** : les deux touches ouvrent Kadr et ne parviennent plus à l'Outil Capture de Windows, à ShareX ou à Lightshot (chacune se désactive dans Réglages > Général).
-- **Réglages partout** : Ctrl+Alt+P depuis n'importe où, Ctrl+, dans l'écran de capture, et une vraie roue dentée comme icône.
-- **Éléments déplaçables** : flèches, traits, rectangles, ellipses, textes, numéros et flous se déplacent à la souris (Suppr pour effacer, Ctrl+Z pour revenir).
-- **Couleurs libres** : roue des couleurs avec curseur de luminosité, code hexadécimal, pipette (touche I) et dernières couleurs utilisées.
-- **Sélection automatique des fenêtres** activable ou non (touche W ou Réglages > Capture).
-- **Masquage affiné** : repère les marqueurs (@, +33, +XX, « Tél. : », « Mot de passe : », « N° de sécu : »…), les numéros de sécu (clé vérifiée), les adresses IP et les identifiants ; les adresses coupées en morceaux et les chiffres que l'OCR de Windows saute sont masqués en entier, au pixel près, sans déborder sur les mots voisins.
-- **Enregistrement** : bouton « Terminer » bien visible et vraie icône de pause.
+- **Video and GIF editor**: at the end of a recording, a window shows the preview and a filmstrip. Two handles (or "3 s · 5 s · 10 s") keep only an excerpt.
+- **Copy without saving, or delete**: "Copier" puts the excerpt on the clipboard without storing anything in Videos\Kadr; "Supprimer" discards the recording. "Après un enregistrement" setting: open the editor, save directly or copy only.
+- **1.9 MB installer instead of 72 MB**: Kadr uses Microsoft's .NET 10; when it is missing, the installer downloads it from Microsoft, verifies its signature and installs it.
+- **Settings without taking a capture**: launching Kadr again from the Start menu (or the Desktop) opens its Settings. At Windows startup, Kadr stays quiet.
+- **Area without a border** (option): only the handles mark the chosen area.
+- Video encoded and read back by Media Foundation; exact GIF durations (no more rounding drift).
 
-## 0.2.0 — 7 décembre 2026
+## 0.2.1 — December 7, 2026
 
-- **Interface style Mac** : fenêtres à feux tricolores sur fond Mica (Windows 11), barres de l'écran de capture en verre dépoli, menu et notifications arrondis, Réglages façon macOS.
-- **Thèmes** : clair, sombre ou comme Windows, et couleur d'accent au choix (8 couleurs, celle de Windows, ou un code hexadécimal).
-- **Réglages** : depuis le menu de l'icône, l'écran de capture (bouton roue dentée ou Ctrl+,) ou l'installateur.
-- **Raccourcis modifiables**, et Impr. écran qui passe devant ShareX, Lightshot ou l'Outil Capture même s'ils l'utilisent.
-- **Masquage automatique** : e-mails, clés d'API, mots de passe, cartes bancaires et IBAN pixellisés avant la copie (touche M dans l'écran de capture).
-- **Capture avec défilement** : Kadr fait défiler une page ou une conversation et assemble une seule image.
-- **Vidéo MP4 et GIF** d'une zone de l'écran.
-- **Recettes** : des actions enchaînées après la capture (masquer, embellir style Mac, copier, enregistrer, lire le texte, épingler).
-- **Installateur** : met à jour Kadr au même endroit s'il est déjà installé, et propose de désinstaller les autres applis de capture.
+- **Bar before the capture**: at the bottom of the screen, before the area is even drawn: area, scrolling, video, GIF, automatic window selection, full screen and Settings.
+- **Print Screen and Win+Shift+S reserved for Kadr**: both keys open Kadr and no longer reach the Windows Snipping Tool, ShareX or Lightshot (each can be turned off in Settings > General).
+- **Settings everywhere**: Ctrl+Alt+P from anywhere, Ctrl+, in the capture screen, and a real gear as icon.
+- **Movable elements**: arrows, lines, rectangles, ellipses, texts, numbers and blurs can be moved with the mouse (Delete to remove, Ctrl+Z to undo).
+- **Free colors**: color wheel with a brightness slider, hex code, eyedropper (I key) and recent colors.
+- **Automatic window selection** can be turned on or off (W key or Settings > Capture).
+- **Finer masking**: spots markers (@, +33, +XX, "Tél. :", "Mot de passe :", "N° de sécu :"…), social security numbers (check key verified), IP addresses and login ids; addresses split into pieces and digits skipped by the Windows OCR are masked entirely, to the pixel, without spilling onto neighboring words.
+- **Recording**: a clearly visible "Terminer" button and a real pause icon.
 
-## 0.1.0 — 6 décembre 2026
+## 0.2.0 — December 7, 2026
 
-- Première version : capture de zone sur un écran figé, annotation directe, copie et enregistrement, OCR local, épingles et historique des captures avec recherche dans le texte.
-- Installateur autonome (rien d'autre à installer sur Windows 10 et 11).
+- **Mac-style interface**: windows with traffic lights on a Mica background (Windows 11), frosted glass bars in the capture screen, rounded menu and notifications, macOS-like Settings.
+- **Themes**: light, dark or like Windows, and an accent color of your choice (8 colors, the Windows one, or a hex code).
+- **Settings**: from the icon menu, the capture screen (gear button or Ctrl+,) or the installer.
+- **Editable shortcuts**, and Print Screen going before ShareX, Lightshot or the Snipping Tool even when they use it.
+- **Automatic masking**: e-mails, API keys, passwords, bank cards and IBANs pixelated before copying (M key in the capture screen).
+- **Scrolling capture**: Kadr scrolls a page or a conversation and stitches a single image.
+- **MP4 video and GIF** of a screen area.
+- **Recipes**: actions chained after the capture (mask, Mac-style beautify, copy, save, read the text, pin).
+- **Installer**: updates Kadr in place when it is already installed, and offers to uninstall other capture apps.
+
+## 0.1.0 — December 6, 2026
+
+- First version: area capture on a frozen screen, direct annotation, copy and save, local OCR, pins and capture history with search in the text.
+- Self-contained installer (nothing else to install on Windows 10 and 11).

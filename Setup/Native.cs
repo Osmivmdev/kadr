@@ -9,12 +9,12 @@ using System.Threading;
 
 namespace KadrSetup
 {
-    /// <summary>Appels Windows : raccourcis, choix de dossier, cadre de fenêtre, droits administrateur.</summary>
+    /// <summary>Windows calls: shortcuts, folder picker, window frame, administrator rights.</summary>
     static class Native
     {
-        // ---------- Signature des fichiers téléchargés
+        // ---------- Signature of downloaded files
 
-        /// <summary>Signature Authenticode valide (chaîne de confiance de Windows), sans interface ni accès réseau.</summary>
+        /// <summary>Valid Authenticode signature (Windows chain of trust), without UI or network access.</summary>
         public static bool VerifyAuthenticode(string path)
         {
             var file = new WinTrustFileInfo { cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustFileInfo)), pcwszFilePath = path };
@@ -69,7 +69,7 @@ namespace KadrSetup
 
         // ---------- Droits
 
-        /// <summary>Vrai si le processus tourne avec les droits administrateur (jeton élevé).</summary>
+        /// <summary>True if the process runs with administrator rights (elevated token).</summary>
         public static bool IsElevated
         {
             get
@@ -79,13 +79,13 @@ namespace KadrSetup
             }
         }
 
-        // ---------- Cadre de fenêtre (Windows 11 : coins arrondis, bordure sombre)
+        // ---------- Window frame (Windows 11: rounded corners, dark border)
 
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
         public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_BORDER_COLOR = 34;
 
-        // ---------- Exécution sur un thread STA (les objets COM du shell l'exigent)
+        // ---------- Running on an STA thread (shell COM objects require it)
 
         public static T Sta<T>(Func<T> f)
         {
@@ -126,7 +126,7 @@ namespace KadrSetup
             });
         }
 
-        /// <summary>Cible d'un raccourci, ou null s'il est illisible.</summary>
+        /// <summary>Target of a shortcut, or null if it cannot be read.</summary>
         public static string ReadShortcutTarget(string lnkPath)
         {
             try
@@ -173,7 +173,7 @@ namespace KadrSetup
             void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
         }
 
-        // ---------- Choix d'un dossier (boîte de dialogue moderne de Windows)
+        // ---------- Folder picker (modern Windows dialog)
 
         public static string PickFolder(IntPtr owner, string initialDir, string title)
         {
@@ -194,7 +194,7 @@ namespace KadrSetup
                     }
                     catch { }
                 }
-                if (dialog.Show(owner) != 0) return null; // annulé
+                if (dialog.Show(owner) != 0) return null; // cancelled
                 dialog.GetResult(out IShellItem item);
                 item.GetDisplayName(SIGDN_FILESYSPATH, out string path);
                 return path;

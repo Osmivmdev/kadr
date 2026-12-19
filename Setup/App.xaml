@@ -4,7 +4,7 @@
              ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
 
-    <!-- Couleurs (thème sombre par défaut ; SetupTheme.Apply les remplace : clair/sombre comme Windows, accent choisi) -->
+    <!-- Colors (dark theme by default; SetupTheme.Apply replaces them: light/dark like Windows, chosen accent) -->
     <SolidColorBrush x:Key="KadrAccent" Color="#3D7BFF"/>
     <SolidColorBrush x:Key="KadrAccentHover" Color="#5A8FFF"/>
     <SolidColorBrush x:Key="KadrAccentSoft" Color="#383D7BFF"/>
@@ -82,7 +82,7 @@
       <Setter Property="Margin" Value="10,16,0,6"/>
     </Style>
 
-    <!-- Icônes au trait, dessinées dans un carré de 20 -->
+    <!-- Stroke icons, drawn in a 20-unit square -->
     <Style x:Key="Icon" TargetType="Path">
       <Setter Property="Width" Value="20"/>
       <Setter Property="Height" Value="20"/>
@@ -104,7 +104,7 @@
       <Setter Property="TextElement.Foreground" Value="{DynamicResource KadrAccentText}"/>
     </Style>
 
-    <!-- Groupe arrondi (comme les Réglages de macOS) -->
+    <!-- Rounded group (like the macOS Settings) -->
     <Style x:Key="Group" TargetType="Border">
       <Setter Property="Background" Value="{DynamicResource KadrGroup}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource KadrCardBorder}"/>
@@ -301,7 +301,7 @@
       </Setter>
     </Style>
 
-    <!-- Case à cocher simple -->
+    <!-- Simple check box -->
     <Style x:Key="PlainCheck" TargetType="CheckBox">
       <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
       <Setter Property="FontSize" Value="13"/>

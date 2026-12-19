@@ -19,11 +19,11 @@ using System.Windows.Threading;
 namespace Kadr
 {
     /// <summary>
-    /// Autotest : Kadr.exe --selftest [dossier]
-    /// Mesure la vraie capture (sans l'enregistrer), puis teste tout le reste sur un bureau de démonstration
-    /// synthétique : overlay, export, OCR, masquage, recettes, assemblage
-    /// du défilement, GIF, MP4, thèmes, raccourcis, réglages, et enregistre les écrans en PNG.
-    /// Ne touche ni au presse-papiers, ni aux réglages, ni aux captures de l'utilisateur.
+    /// Self-test: Kadr.exe --selftest [folder]
+    /// Measures the real capture (without saving it), then tests everything else on a synthetic demo
+    /// desktop: overlay, export, OCR, masking, recipes, scroll
+    /// stitching, GIF, MP4, themes, shortcuts, settings, and saves the screens as PNG.
+    /// Touches neither the clipboard, nor the settings, nor the user's captures.
     /// </summary>
     public static class SelfTest
     {
@@ -50,7 +50,7 @@ namespace Kadr
                 Theme.Apply(new AppSettings { ThemeMode = "dark" });
                 report.AppendLine($"Autotest de Kadr {App.Version} — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
-                // 1. Vraie capture : uniquement chronométrée, l'image est jetée.
+                // 1. Real capture: only timed, the image is dropped.
                 Section("1. Capture réelle (chronométrée puis jetée)");
                 var sw = Stopwatch.StartNew();
                 CaptureResult real = null;
@@ -72,7 +72,7 @@ namespace Kadr
                 }
                 real = null;
 
-                // 2. Bureau synthétique sur deux écrans (2560×1440 + 1920×1080).
+                // 2. Synthetic desktop on two monitors (2560×1440 + 1920×1080).
                 Section("2. Écran de capture et annotation");
                 var cap = DemoDesktop();
                 var view = new OverlayView(cap, settings, CaptureMode.Region);
@@ -119,7 +119,7 @@ namespace Kadr
                 Pump(200);
                 RenderFrame(history, 1120, 720, Path.Combine(outDir, "5-historique.png"));
                 Check(Directory.GetFiles(Paths.HistoryDir).Length == 2, "2 captures rangées dans l'historique");
-                Check(File.Exists(Path.Combine(Paths.OcrDir, "Kadr_2026-12-06_14-32-05.txt")), "le texte de la capture est indexé pour la recherche");
+                Check(File.Exists(Path.Combine(Paths.OcrDir, "Photo_06-12-2026_14-32.txt")), "le texte de la capture est indexé pour la recherche");
 
                 Section("6. Placement des barres et échelle");
                 var edge = new OverlayView(cap, settings, CaptureMode.Region);
@@ -139,6 +139,8 @@ namespace Kadr
                 TestMp4(outDir);
                 TestClips(cap, outDir);
                 TestHighlights(cap, outDir);
+                TestShortcutsAndNames(cap, outDir);
+                TestUpdates(outDir);
                 TestThemesAndScreens(cap, outDir);
             }
             catch (Exception ex)
@@ -154,10 +156,10 @@ namespace Kadr
 
         // ------------------------------------------------------------------ masquage automatique
 
-        /// <summary>Emplacement exact (pixels de l'écran de démonstration) de chaque info sensible dessinée.</summary>
+        /// <summary>Exact location (pixels of the demo screen) of each sensitive item drawn.</summary>
         static readonly List<(string Name, Rect Box)> SensitiveBoxes = new List<(string, Rect)>();
 
-        /// <summary>Toute la boîte de la valeur est-elle sous une zone pixellisée ? (points tous les 2 pixels)</summary>
+        /// <summary>Is the whole value box under a pixelated area? (points every 2 pixels)</summary>
         static bool Covered(Rect box, List<Rect> masks)
         {
             for (double y = box.Top + 1; y < box.Bottom - 1; y += 2)
@@ -182,12 +184,12 @@ namespace Kadr
             {
                 Line("Contact", ":", "jeanne.dupont@exemple.fr"),
                 Line("Carte", "4111", "1111", "1111", "1111"),
-                Line("Commande", "1234", "5678", "9012", "3456"),       // clé de Luhn fausse : pas une carte
+                Line("Commande", "1234", "5678", "9012", "3456"),       // wrong Luhn check: not a card
                 Line("IBAN", "FR76", "3000", "6000", "0112", "3456", "7890", "189"),
                 Line("OPENAI_API_KEY=sk-proj-AbCdEf1234567890XyZ"),
                 Line("Mot", "de", "passe", ":", "Hunter2025!"),
                 Line("Appelez", "le", "06", "12", "34", "56", "78"),
-                Line("CB", "4532", "OI51", "1283", "O366"),               // l'OCR a lu des O et des I à la place de 0 et 1
+                Line("CB", "4532", "OI51", "1283", "O366"),               // the OCR read O and I instead of 0 and 1
             };
             var hits = Redactor.Detect(lines, settings);
             Check(hits.Any(h => h.Kind == "e-mail"), "e-mail repéré");
@@ -203,19 +205,19 @@ namespace Kadr
             double firstGroup = 5 * 8 + 6, lastGroupEnd = firstGroup + 4 * (4 * 8 + 6) - 6;
             Check(card.Left <= firstGroup && card.Right >= lastGroupEnd, "la zone masquée couvre les 4 groupes de chiffres de la carte");
 
-            // Repères et libellés
+            // Markers and labels
             lineNo = 20;
             var marks = new List<OcrLine>
             {
-                Line("Écris-moi", "à", "compta", "@exemple.", "fr", "demain"),     // adresse coupée par l'OCR
+                Line("Écris-moi", "à", "compta", "@exemple.", "fr", "demain"),     // address split by the OCR
                 Line("Appelle", "le", "+33", "6", "12", "34", "56", "78", "ce", "soir"),
                 Line("Tél.", ":", "01", "45", "67", "89", "10"),
                 Line("N°", "de", "sécu", ":", "1", "85", "05", "78", "006", "084", "91"),
                 Line("Serveur", ":", "192.168.1.42"),
-                Line("Envoie-moi", "un", "mail", "demain", "matin"),                // pas de valeur : rien à masquer
+                Line("Envoie-moi", "un", "mail", "demain", "matin"),                // no value: nothing to mask
                 Line("Identifiant", ":", "jdupont42"),
             };
-            var right = LineAt(400, 30 * lineNo, "Hunter2025!");                    // libellé et valeur dans deux colonnes
+            var right = LineAt(400, 30 * lineNo, "Hunter2025!");                    // label and value in two columns
             marks.Add(LineAt(0, 30 * lineNo, "Mot", "de", "passe"));
             marks.Add(right);
             var mh = Redactor.Detect(marks, settings);
@@ -230,7 +232,7 @@ namespace Kadr
             Check(mh.Any(h => h.Text == "jdupont42"), "libellé « Identifiant : » : la valeur est masquée");
             Check(mh.Any(h => h.Text == "Hunter2025!" && h.Rect.Left >= 390 && h.Rect.Left < 400), "libellé dans une colonne, valeur dans la suivante : la valeur est masquée");
 
-            // Sur la vraie capture de démonstration, avec l'OCR de Windows
+            // On the real demo capture, with the Windows OCR
             var view = new OverlayView(cap, settings, CaptureMode.Region);
             view.TestSetSelection(new Rect(150, 110, 1100, 640));
             Redactor.Trace = new List<string>();
@@ -250,7 +252,7 @@ namespace Kadr
                   "après masquage, l'OCR ne lit plus l'e-mail, la carte ni l'IBAN (mais lit toujours le reste)");
             Check(view.Annotations.Count == added && Do(view.Undo) && view.Annotations.Count == added - 1, "le masquage s'annule avec Ctrl+Z, zone par zone");
 
-            // Messages : téléphone, mot de passe, n° de sécu, adresse IP, e-mail
+            // Messages: phone, password, social security number, IP address, e-mail
             var chat = new OverlayView(cap, settings, CaptureMode.Region);
             chat.TestSetSelection(new Rect(1600, 160, 700, 600));
             sw.Restart();
@@ -270,14 +272,14 @@ namespace Kadr
             Render(chat, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2e-masquage-messages.png"), new Int32Rect(1560, 120, 800, 680));
         }
 
-        // ------------------------------------------------------------------ édition : barre, déplacement, couleurs, clavier
+        // ------------------------------------------------------------------ editing: bar, moving, colors, keyboard
 
         static void TestEditing(CaptureResult cap, AppSettings settings, string outDir)
         {
             Section("4b. Barre avant la capture, éléments déplaçables, couleurs, clavier");
             var s = settings.Clone();
 
-            // Barre avant la capture
+            // Bar before the capture
             var start = new OverlayView(cap, s, CaptureMode.Region);
             start.TestSetCursor(new Point(900, 560));
             Check(start.StartBarVisible, "avant de tracer : barre Zone, Défilement, Vidéo, GIF, fenêtres auto, écran entier, Réglages");
@@ -285,7 +287,7 @@ namespace Kadr
             start.TestSetSelection(new Rect(150, 110, 1100, 640));
             Check(!start.StartBarVisible, "la barre disparaît dès que la zone est tracée");
 
-            // Sélection automatique des fenêtres
+            // Automatic window selection
             var autoOff = s.Clone();
             autoOff.AutoDetectWindows = false;
             var noAuto = new OverlayView(cap, autoOff, CaptureMode.Region);
@@ -295,7 +297,7 @@ namespace Kadr
             noAuto.TestSetCursor(new Point(900, 560));
             Check(autoOff.AutoDetectWindows && noAuto.Hover?.Width == 1400, "touche W : la sélection automatique revient");
 
-            // Éléments déplaçables
+            // Movable elements
             var view = new OverlayView(cap, s, CaptureMode.Region);
             view.TestSetSelection(new Rect(150, 110, 1100, 640));
             var orange = (Color)ColorConverter.ConvertFromString("#FF5A1F");
@@ -333,7 +335,7 @@ namespace Kadr
             view.TestMoveAnnotation(blur, new Vector(0, -380));
             Check(blur.Bounds.Y < 300, "un flou déplacé floute sa nouvelle place");
 
-            // Pipette et couleurs
+            // Eyedropper and colors
             var bubble = cap.GetPixel(1970, 310);
             var chat = new OverlayView(cap, s, CaptureMode.Region);
             chat.TestSetSelection(new Rect(1600, 160, 700, 600));
@@ -351,7 +353,7 @@ namespace Kadr
             chat.TestShowPalette();
             Render(chat, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2c-palette.png"), new Int32Rect(1500, 80, 1060, 900));
 
-            // Clavier : Impr. écran réservée à Kadr, Win+Maj+S
+            // Keyboard: Print Screen reserved for Kadr, Win+Shift+S
             var bound = new[] { Hotkey.Parse("PrintScreen"), Hotkey.Parse("Ctrl+PrintScreen"), Hotkey.Parse("Shift+PrintScreen") };
             const int Prt = Native.VK_SNAPSHOT;
             Check(HotkeyManager.Decide(Prt, ModifierKeys.None, bound, true, true) == HotkeyManager.HookDecision.Binding
@@ -368,7 +370,7 @@ namespace Kadr
                   "Win+Maj+S ouvre Kadr (Maj+S seul reste une lettre ; option coupée : Windows reprend la main)");
             Check(s.HotkeyFor(HotkeyIds.Settings) == "Ctrl+Alt+P", "raccourci global des Réglages : Ctrl+Alt+P");
 
-            // Le rouage
+            // The gear
             var gear = Geometry.Parse(Icons.Gear);
             var gb = gear.Bounds;
             Check(gb.Width > 16 && gb.Width < 18.2 && gb.Height > 16 && gb.Height < 18.2, "icône des Réglages : un rouage à 8 dents dans la grille de 20");
@@ -378,7 +380,7 @@ namespace Kadr
 
         static bool Do(Action a) { a(); return true; }
 
-        // ------------------------------------------------------------------ raccourcis et réglages
+        // ------------------------------------------------------------------ shortcuts and settings
 
         static void TestHotkeysAndSettings(string outDir)
         {
@@ -390,7 +392,7 @@ namespace Kadr
             Check(k.Vk == 0x4B && k.NativeMods == (Native.MOD_CONTROL | Native.MOD_ALT) && Hotkey.Parse(k.ToString()).Equals(k), "Ctrl+Alt+K : codes Windows corrects");
             Check(Hotkey.Parse("").IsEmpty && Hotkey.Parse("").Display == "Aucun", "raccourci vide accepté (« Aucun »)");
 
-            // Réglages d'une v0.1 : complétés avec les nouveautés
+            // Settings from a v0.1: completed with the new options
             File.WriteAllText(Paths.SettingsFile, "{ \"LastX\": 10, \"LastY\": 20, \"LastW\": 300, \"LastH\": 200, \"Color\": \"#3D7BFF\", \"Thickness\": 2, \"KeepHistory\": true, \"FirstRunDone\": true }");
             var old = AppSettings.Load();
             Check(old.LastW == 300 && old.Color == "#3D7BFF" && old.HotkeyFor(HotkeyIds.Region) == "PrintScreen" && old.Recipes.Count == 4 && old.ForcePrintScreen && old.ThemeMode == "auto",
@@ -422,16 +424,16 @@ namespace Kadr
                   "Style Mac : marge transparente, ombre et image intacte au centre");
 
             var r = new Recipe { Id = "t", Name = "Archiver", Steps = { RecipeSteps.Beautify, RecipeSteps.Save }, Folder = Path.Combine(outDir, "recette-dossier") };
-            if (Directory.Exists(r.Folder)) Directory.Delete(r.Folder, true); // reste d'un passage précédent
+            if (Directory.Exists(r.Folder)) Directory.Delete(r.Folder, true); // leftover from a previous run
             var s = settings.Clone();
             s.KeepHistory = false;
             string summary = Wait(CaptureActions.RunRecipeAsync(r, export, new CaptureContext { Time = new DateTime(2026, 12, 7, 10, 0, 0) }, s, toast: true));
             var saved = Directory.Exists(r.Folder) ? Directory.GetFiles(r.Folder, "*.png") : new string[0];
-            Check(saved.Length == 1 && Path.GetFileName(saved[0]) == "Kadr_2026-12-07_10-00-00.png", "recette Embellir → Enregistrer : fichier daté dans le dossier choisi (" + summary + ")");
+            Check(saved.Length == 1 && Path.GetFileName(saved[0]) == "Photo_07-12-2026_10-00.png", "recette Embellir → Enregistrer : fichier daté dans le dossier choisi (" + summary + ")");
             if (Toast.LastCard != null) RenderElement(Toast.LastCard, 470, 120, Path.Combine(outDir, "15-notification.png"));
             Check(Recipe.Defaults().Select(x => x.Id).SequenceEqual(new[] { "copier", "masquer", "style-mac", "archiver" }), "4 recettes prêtes à l'emploi");
 
-            // Recette enregistrée avec une étape qui n'existe plus (partage en ligne, retiré) : l'étape disparaît
+            // Recipe saved with a step that no longer exists (online sharing, removed): the step disappears
             File.WriteAllText(Paths.SettingsFile, "{ \"Recipes\": [ { \"Id\": \"x\", \"Name\": \"Ancienne\", \"Steps\": [ \"masquer\", \"partager\", \"copier\" ] } ], \"EnterRecipe\": \"x\" }");
             var cleaned = AppSettings.Load().FindRecipe("x");
             Check(cleaned != null && cleaned.Steps.SequenceEqual(new[] { RecipeSteps.Redact, RecipeSteps.Copy }), "une étape qui n'existe plus est retirée des recettes enregistrées");
@@ -439,7 +441,7 @@ namespace Kadr
             Check(new AppSettings().RedactOnCopy, "masquage automatique avant la copie activé par défaut");
         }
 
-        // ------------------------------------------------------------------ défilement : assemblage
+        // ------------------------------------------------------------------ scrolling: stitching
 
         static void TestStitcher(string outDir)
         {
@@ -456,7 +458,7 @@ namespace Kadr
                     else if (y >= Hview - footer) FillRow(f, dst, W, 0xFF3D7BFF, (y & 1) == 0 ? 0xFFFFFFFF : 0xFF3D7BFF);
                     else Buffer.BlockCopy(full, (offset + y - header) * W * 4, f, dst, W * 4);
                 }
-                // barre de défilement (12 px à droite) qui bouge avec la page
+                // scroll bar (12 px on the right) that moves with the page
                 thumb = header + offset * body / page;
                 for (int y = header; y < Hview - footer; y++)
                     for (int x = W - 12; x < W; x++)
@@ -470,7 +472,7 @@ namespace Kadr
             var st = new Stitcher(W, Hview);
             var offsets = new List<int>();
             for (int o = 0; o < page - body; o += 137) offsets.Add(o);
-            offsets.Add(page - body); // dernière image : la fin de la page (pas plus court que les autres)
+            offsets.Add(page - body); // last frame: the end of the page (no shorter than the others)
             foreach (var o in offsets) st.Add(Frame(o, out _));
             Check(!st.Add(Frame(page - body, out _)), "fin de page détectée (l'image n'a plus bougé)");
             var img = st.Finish();
@@ -489,7 +491,7 @@ namespace Kadr
             Check(bad == 0, "toute la page est reconstituée au pixel près" + (bad > 0 ? $" ({bad} lignes fausses)" : ""));
             Check(st.Frames == offsets.Count, $"{st.Frames} images assemblées");
 
-            // Le résultat dans sa fenêtre
+            // The result in its window
             var preview = ResultWindow.Preview(img, "Capture avec défilement", $"{img.PixelWidth} × {img.PixelHeight} px · {st.Frames} images assemblées", out var w);
             RenderFrame(w, 860, 600, Path.Combine(outDir, "17-defilement-resultat.png"));
         }
@@ -506,7 +508,7 @@ namespace Kadr
             }
         }
 
-        /// <summary>Page longue : lignes de texte, blocs de couleur et bandes blanches répétées.</summary>
+        /// <summary>Long page: text lines, color blocks and repeated white bands.</summary>
         static byte[] SyntheticPage(int w, int h)
         {
             var dv = new DrawingVisual();
@@ -543,7 +545,7 @@ namespace Kadr
             {
                 var gif = new GifWriter(fs, W, H);
                 for (int i = 0; i < N; i++) gif.AddFrame(GifFrame(W, H, i), i * 66);
-                gif.AddFrame(GifFrame(W, H, N - 1), N * 66); // image identique : pas réécrite
+                gif.AddFrame(GifFrame(W, H, N - 1), N * 66); // identical frame: not written again
                 gif.Finish(N * 66 + 500);
                 Check(gif.FramesWritten == N, $"{gif.FramesWritten} images écrites (les doublons sont fusionnés)");
             }
@@ -563,7 +565,7 @@ namespace Kadr
                 var second = dec.Frames[1];
                 Check(second.PixelWidth < W || second.PixelHeight < H, $"seule la zone qui bouge est réécrite ({second.PixelWidth}×{second.PixelHeight})");
             }
-            // Dégradé à beaucoup de couleurs : palette réduite, doit rester proche
+            // Gradient with many colors: reduced palette, must stay close
             string path2 = Path.Combine(outDir, "11-test-degrade.gif");
             using (var fs = File.Create(path2))
             {
@@ -620,7 +622,7 @@ namespace Kadr
                             int p = (y * W + x) * 4;
                             bool top = y < H / 2;
                             bool moving = x >= i * 10 && x < i * 10 + 60 && y >= 150 && y < 210;
-                            bool mark = x < 96 && y < 64; // repère vert en haut à gauche
+                            bool mark = x < 96 && y < 64; // green marker at the top left
                             f[p] = mark ? (byte)40 : moving ? (byte)255 : top ? (byte)40 : (byte)230;      // B
                             f[p + 1] = mark ? (byte)220 : moving ? (byte)255 : (byte)40;                    // G
                             f[p + 2] = mark ? (byte)40 : moving ? (byte)255 : top ? (byte)230 : (byte)40;  // R
@@ -652,14 +654,14 @@ namespace Kadr
             });
         }
 
-        // ------------------------------------------------------------------ montage des enregistrements
+        // ------------------------------------------------------------------ recording editor
 
         static void TestClips(CaptureResult cap, string outDir)
         {
             Section("11b. Montage : couper, copier sans enregistrer, supprimer ; cadre de la zone");
             try
             {
-                // GIF : garder [0,5 s ; 1,5 s[ du GIF d'essai (une image toutes les 66 ms)
+                // GIF: keep [0.5 s; 1.5 s[ of the test GIF (one frame every 66 ms)
                 string gifSrc = Path.Combine(outDir, "11-test.gif");
                 var gifClip = RecordedClip.FromFile(gifSrc, 15);
                 Check(gifClip.Width == 320 && gifClip.Height == 200 && gifClip.Preview.Count == 24 && Math.Abs(gifClip.DurationMs - 2084) <= 20,
@@ -670,7 +672,7 @@ namespace Kadr
                 {
                     var frames = r.Frames().ToList();
                     var first = frames[0].Bgra;
-                    var expect = GifFrame(320, 200, 7); // image affichée à 0,5 s
+                    var expect = GifFrame(320, 200, 7); // frame shown at 0.5 s
                     int diff = 0;
                     for (int i = 0; i < first.Length; i += 4) if (first[i] != expect[i] || first[i + 1] != expect[i + 1] || first[i + 2] != expect[i + 2]) diff++;
                     var last = frames[^1].Bgra;
@@ -682,7 +684,7 @@ namespace Kadr
                           "GIF coupé : 1 s gardée, de l'image affichée à 0,5 s jusqu'à la dernière avant 1,5 s, pixels exacts");
                 }
 
-                // Vidéo : garder [0,3 s ; 1,1 s[ du MP4 d'essai (le carré blanc avance de 10 px par image)
+                // Video: keep [0.3 s; 1.1 s[ of the test MP4 (the white square moves 10 px per frame)
                 string mp4Src = Path.Combine(outDir, "12-test.mp4");
                 var videoClip = RecordedClip.FromFile(mp4Src, 30);
                 Check(videoClip.Width == 640 && videoClip.Height == 360 && videoClip.Preview.Count >= 44, $"vidéo relue image par image : {videoClip.Preview.Count} images");
@@ -700,7 +702,7 @@ namespace Kadr
                           "la vidéo coupée commence bien à 0,3 s (le carré blanc est déjà à x = 90–150)");
                 }
 
-                // Enregistrer un extrait : rangé dans le dossier des vidéos, le fichier temporaire disparaît
+                // Saving an excerpt: stored in the videos folder, the temporary file disappears
                 Directory.CreateDirectory(ClipActions.TempDir);
                 string temp = Path.Combine(ClipActions.TempDir, "Kadr_essai.gif");
                 File.Copy(gifSrc, temp, true);
@@ -708,17 +710,17 @@ namespace Kadr
                 string saved = Wait(ClipActions.SaveAsync(toSave, 500, 1500));
                 Check(saved != null && File.Exists(saved) && Path.GetFullPath(Path.GetDirectoryName(saved)) == Path.GetFullPath(Paths.RecordDir) && !File.Exists(temp),
                       "Enregistrer : l'extrait arrive dans le dossier des vidéos, l'enregistrement temporaire est retiré");
-                // Copier sans enregistrer : l'extrait est préparé hors du dossier des vidéos (le presse-papiers n'est pas touché ici)
+                // Copy without saving: the excerpt is prepared outside the videos folder (the clipboard is not touched here)
                 File.Copy(gifSrc, temp, true);
                 var toCopy = RecordedClip.FromFile(temp, 15);
                 string copyDest = ClipActions.Unique(ClipActions.TempDir, "Kadr_essai_extrait", ".gif");
                 Wait(ClipActions.ExportAsync(toCopy, 0, 1000, copyDest, move: false));
                 Check(File.Exists(copyDest) && File.Exists(temp) && !copyDest.StartsWith(Paths.RecordDir), "Copier : l'extrait reste hors du dossier des vidéos");
-                // Supprimer : rien n'est gardé
+                // Delete: nothing is kept
                 ClipActions.Delete(toCopy);
                 Check(!File.Exists(temp), "Supprimer : l'enregistrement disparaît");
 
-                // Aperçu : la mémoire reste bornée même pour un très long enregistrement
+                // Preview: memory stays bounded even for a very long recording
                 var collector = new PreviewCollector();
                 collector.Size(1920, 1080);
                 var big = new byte[1920 * 1080 * 4];
@@ -728,7 +730,7 @@ namespace Kadr
                 Check(kept.Count >= 60 && bytes <= 170L << 20 && kept.Zip(kept.Skip(1), (a, b) => a.Time < b.Time).All(x => x),
                       $"aperçu d'un enregistrement de 48 s en 1080p : {kept.Count} images, {bytes >> 20} Mo");
 
-                // Fenêtre de montage
+                // Editor window
                 var w = ClipWindow.TestCreate(gifClip);
                 w.TestBar.SetRange(500, 1500);
                 w.TestBar.Position = 900;
@@ -742,7 +744,7 @@ namespace Kadr
                 wv.TestDiscard();
                 Check(File.Exists(Path.Combine(outDir, "18-montage-gif.png")), "écrans du montage enregistrés");
 
-                // Cadre de la zone désactivé : plus de trait, les poignées restent
+                // Area border turned off: no more line, the handles stay
                 var with = new OverlayView(cap, new AppSettings { ShowSelectionBorder = true }, CaptureMode.Region);
                 with.TestSetSelection(new Rect(150, 110, 1100, 640));
                 var without = new OverlayView(cap, new AppSettings { ShowSelectionBorder = false }, CaptureMode.Region);
@@ -751,19 +753,19 @@ namespace Kadr
                 var b = RenderPixels(without, cap.Width, cap.Height);
                 Color Px(byte[] p, int x, int y) { int i = (y * cap.Width + x) * 4; return Color.FromRgb(p[i + 2], p[i + 1], p[i]); }
                 var lineWith = Px(a, 400, 110); var lineWithout = Px(b, 400, 110);
-                var handle = Px(b, 150 + 550, 110); // poignée au milieu du bord du haut
+                var handle = Px(b, 150 + 550, 110); // handle in the middle of the top edge
                 Check(lineWith != lineWithout && Math.Abs(handle.R - 255) + Math.Abs(handle.G - 255) + Math.Abs(handle.B - 255) < 60,
                       $"sans le trait : le bord n'est plus tracé (RVB {lineWith.R},{lineWith.G},{lineWith.B} → {lineWithout.R},{lineWithout.G},{lineWithout.B}), les poignées restent");
                 Render(without, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "1b-zone-sans-trait.png"), new Int32Rect(100, 60, 1300, 760));
 
-                // Lignes qui suivent la souris : désactivables, la loupe reste
+                // Lines following the mouse: can be turned off, the magnifier stays
                 var lines = new OverlayView(cap, new AppSettings { ShowCrosshair = true }, CaptureMode.Region);
                 lines.TestSetCursor(new Point(900, 560));
                 var noLines = new OverlayView(cap, new AppSettings { ShowCrosshair = false }, CaptureMode.Region);
                 noLines.TestSetCursor(new Point(900, 560));
                 var c1 = RenderPixels(lines, cap.Width, cap.Height);
                 var c2 = RenderPixels(noLines, cap.Width, cap.Height);
-                // sur la ligne horizontale (loin de la souris et de la loupe), puis juste à côté (fond)
+                // on the horizontal line (away from the mouse and the magnifier), then right next to it (background)
                 var onH1 = Px(c1, 300, 560); var onH2 = Px(c2, 300, 560); var besideH = Px(c2, 300, 566);
                 var onV1 = Px(c1, 900, 1300); var onV2 = Px(c2, 900, 1300); var besideV = Px(c2, 906, 1300);
                 Check(onH1 != onH2 && onV1 != onV2 && onH2 == besideH && onV2 == besideV && lines.ShowMagnifier == noLines.ShowMagnifier,
@@ -773,7 +775,7 @@ namespace Kadr
             catch (Exception ex) { Check(false, "montage : " + ex); }
         }
 
-        // ------------------------------------------------------------------ projecteur, loupe-bulle, clics et touches
+        // ------------------------------------------------------------------ spotlight, bubble loupe, clicks and keys
 
         static Color PixelOf(BitmapSource img, int x, int y)
         {
@@ -802,7 +804,7 @@ namespace Kadr
                 var s = new AppSettings();
                 var sel = new Rect(150, 110, 1100, 640);
                 var orange = (Color)ColorConverter.ConvertFromString("#FF5A1F");
-                // Pixel de l'export à l'endroit (x, y) de la capture
+                // Pixel of the export at capture position (x, y)
                 Color At(BitmapSource img, double x, double y) => PixelOf(img, (int)(x - sel.X), (int)(y - sel.Y));
 
                 // --- Projecteur
@@ -829,11 +831,11 @@ namespace Kadr
                 view.Undo();
                 Check(view.Annotations.OfType<SpotlightAnnotation>().Count() == 1, "Ctrl+Z retire le dernier projecteur");
 
-                // --- Loupe-bulle : le détail apparaît trois fois plus grand dans la bulle
+                // --- Bubble loupe: the detail appears three times larger in the bubble
                 var lv = new OverlayView(cap, s, CaptureMode.Region);
                 lv.TestSetSelection(sel);
                 var rawL = lv.Compose();
-                var src = new Point(540, 657);   // la clé d'API, en clair dans la capture
+                var src = new Point(540, 657);   // the API key, in clear in the capture
                 var ctr = new Point(900, 300);
                 lv.TestDraw(ToolKind.Loupe, src, ctr);
                 var loupe = lv.Annotations.OfType<LoupeAnnotation>().SingleOrDefault();
@@ -864,13 +866,13 @@ namespace Kadr
                 Check(auto != null && sel.Contains(new Rect(auto.Center.X - auto.Radius, auto.Center.Y - auto.Radius, 2 * auto.Radius, 2 * auto.Radius)),
                       "un simple clic pose la bulle à côté du détail, sans sortir de la zone");
 
-                // Aperçu : la loupe sur « TVA 20 % », bulle dans la partie vide à gauche des totaux
+                // Preview: the loupe on "TVA 20 %", bubble in the empty part left of the totals
                 var demo = new OverlayView(cap, s, CaptureMode.Region);
                 demo.TestSetSelection(sel);
                 demo.AddAnnotation(new LoupeAnnotation(orange, 3, cap, demo.Annotations, new Point(895, 545), new Point(560, 520), 110));
                 Render(demo, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2g-loupe.png"), new Int32Rect(90, 60, 1420, 760));
 
-                // Aperçu des deux ensemble : le total éclairé, son montant agrandi dans la partie sombre
+                // Preview of both together: the lit total, its amount magnified in the dark part
                 var duo = new OverlayView(cap, s, CaptureMode.Region);
                 duo.TestSetSelection(sel);
                 duo.AddAnnotation(new PixelateAnnotation(cap, new Rect(420, 638, 240, 38), 12));
@@ -879,7 +881,7 @@ namespace Kadr
                 duo.AddAnnotation(new LoupeAnnotation(orange, 3, cap, duo.Annotations, new Point(1097, 580), new Point(640, 420), 130));
                 Render(duo, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2h-projecteur-loupe.png"), new Int32Rect(90, 60, 1420, 760));
 
-                // --- Clics et touches dans les enregistrements
+                // --- Clicks and keys in recordings
                 string J(string[] k) => k == null ? "—" : string.Join("+", k);
                 Check(InputOverlay.Describe(0x41, false, false, false, false, false) == null && InputOverlay.Describe(0x41, false, false, true, false, false) == null
                       && InputOverlay.Describe(0x30, false, false, false, false, true) == null && InputOverlay.Describe(0x08, false, false, false, false, false) == null
@@ -923,7 +925,7 @@ namespace Kadr
                 var held = new Point(zone.X + 300, zone.Y + 300);
                 ov.OnMove(held);
                 ov.OnButton(held, true, true);
-                Thread.Sleep(600); // le cercle du clic est fini, le bouton reste enfoncé
+                Thread.Sleep(600); // the click ring is over, the button stays down
                 ov.Draw(frame2, zone.Width, zone.Height);
                 bool Red(Color c) => c.R > 200 && c.G < 140 && c.B < 120;
                 int dot = Count(frame2, 300, 300, 16, Red) - Count(base2, 300, 300, 16, Red);
@@ -947,6 +949,264 @@ namespace Kadr
             Save(img, path);
         }
 
+        // ------------------------------------------------------------------ shortcuts and file names
+
+        static void TestShortcutsAndNames(CaptureResult cap, string outDir)
+        {
+            Section("14. Raccourcis, icône et noms des fichiers");
+            var app = Application.Current as App;
+            var previous = app?.Settings;
+            try
+            {
+                // Shift held, despite the fake Shift events many keyboards send around Print Screen
+                Check(KeyboardHook.TestShift(false, (true, false), (false, true))
+                      && !KeyboardHook.TestShift(true, (true, true))
+                      && KeyboardHook.TestShift(true, (true, false))
+                      && !KeyboardHook.TestShift(false, (true, false), (false, false)),
+                      "Maj+Impr. écran : Maj reconnue même si le clavier envoie un faux relâchement (ou un faux appui) de Maj");
+                var all = HotkeyIds.All.Select(a => Hotkey.Parse(a.Default)).ToArray();
+                const ModifierKeys CA = ModifierKeys.Control | ModifierKeys.Alt;
+                Check(HotkeyManager.Decide(0x53, CA, all, true, true) == HotkeyManager.HookDecision.Binding
+                      && HotkeyManager.Decide(0x50, CA, all, true, true) == HotkeyManager.HookDecision.Binding
+                      && HotkeyManager.Decide(0x53, ModifierKeys.Control, all, true, true) == HotkeyManager.HookDecision.PassThrough
+                      && HotkeyManager.Decide(0x53, ModifierKeys.None, all, true, true) == HotkeyManager.HookDecision.PassThrough,
+                      "Ctrl+Alt+S, Ctrl+Alt+P… passent par le crochet de Kadr, avant les autres applis ; Ctrl+S et S restent libres");
+
+                // Capture screen keys
+                var s = new AppSettings();
+                var v = new OverlayView(cap, s, CaptureMode.Region);
+                v.TestSetSelection(new Rect(150, 110, 1100, 640));
+                v.TestSetCursor(new Point(900, 560));
+                var actions = new List<OverlayAction>();
+                v.ActionRequested += a => actions.Add(a);
+                OverlayAction? Act(Key k, ModifierKeys m) { actions.Clear(); v.HandleKey(k, m); return actions.Count == 1 ? actions[0] : null; }
+                const ModifierKeys C = ModifierKeys.Control;
+                var table = new (Key Key, ModifierKeys Mods, OverlayAction Action, string Name)[]
+                {
+                    (Key.Enter, ModifierKeys.None, OverlayAction.Enter, "Entrée"), (Key.C, C, OverlayAction.Copy, "Ctrl+C"),
+                    (Key.S, C, OverlayAction.Save, "Ctrl+S"), (Key.P, C, OverlayAction.Pin, "Ctrl+P"), (Key.T, C, OverlayAction.Ocr, "Ctrl+T"),
+                    (Key.D, C, OverlayAction.Scroll, "Ctrl+D"), (Key.R, C, OverlayAction.Video, "Ctrl+R"), (Key.G, C, OverlayAction.Gif, "Ctrl+G"),
+                    (Key.OemComma, C, OverlayAction.Settings, "Ctrl+,"), (Key.D1, ModifierKeys.None, OverlayAction.Recipe, "1"),
+                };
+                var badActions = table.Where(t => Act(t.Key, t.Mods) != t.Action).Select(t => t.Name).ToList();
+                Check(badActions.Count == 0, "écran de capture : Entrée, Ctrl+C, Ctrl+S, Ctrl+P, Ctrl+T, Ctrl+D, Ctrl+R, Ctrl+G, Ctrl+, et 1 à 9 lancent la bonne action"
+                                             + (badActions.Count > 0 ? " (en défaut : " + string.Join(", ", badActions) + ")" : ""));
+                var tools = new (Key Key, ToolKind Tool)[]
+                {
+                    (Key.V, ToolKind.None), (Key.P, ToolKind.Pen), (Key.L, ToolKind.Line), (Key.A, ToolKind.Arrow), (Key.F, ToolKind.Arrow),
+                    (Key.R, ToolKind.Rectangle), (Key.E, ToolKind.Ellipse), (Key.H, ToolKind.Highlighter), (Key.T, ToolKind.Text), (Key.N, ToolKind.Step),
+                    (Key.S, ToolKind.Spotlight), (Key.G, ToolKind.Loupe), (Key.B, ToolKind.Pixelate), (Key.I, ToolKind.Picker),
+                };
+                var badTools = new List<string>();
+                foreach (var (k, t) in tools)
+                {
+                    v.SetTool(t == ToolKind.Pen ? ToolKind.Line : ToolKind.Pen);
+                    v.HandleKey(k, ModifierKeys.None);
+                    if (v.Tool != t) badTools.Add(k.ToString());
+                }
+                v.SetTool(ToolKind.None);
+                Check(badTools.Count == 0, "outils au clavier : V P L A F R E H T N S G B I" + (badTools.Count > 0 ? " (en défaut : " + string.Join(", ", badTools) + ")" : ""));
+
+                var arrow = new ShapeAnnotation(ToolKind.Arrow, Colors.Red, 4, new Point(400, 300));
+                arrow.Update(new Point(600, 400), false);
+                v.AddAnnotation(arrow);
+                v.HandleKey(Key.Z, C); bool undo = v.Annotations.Count == 0;
+                v.HandleKey(Key.Y, C); bool redo = v.Annotations.Count == 1;
+                v.HandleKey(Key.Z, C | ModifierKeys.Shift); bool redoAgain = v.Annotations.Count == 1;
+                v.TestMoveAnnotation(arrow, new Vector(0, 0));
+                v.HandleKey(Key.Delete, ModifierKeys.None); bool del = v.Annotations.Count == 0;
+                var before = v.Selection.Value;
+                v.HandleKey(Key.Right, ModifierKeys.None); bool nudge = v.Selection.Value.X == before.X + 1;
+                v.HandleKey(Key.Left, ModifierKeys.Shift); bool nudge10 = v.Selection.Value.X == before.X - 9;
+                Check(undo && redo && redoAgain && del && nudge && nudge10, "Ctrl+Z, Ctrl+Y, Suppr, flèches (Maj : 10 pixels)");
+                var fresh = new OverlayView(cap, s, CaptureMode.Region);
+                fresh.TestSetSelection(new Rect(150, 110, 1100, 640));
+                fresh.TestSetCursor(new Point(900, 560));
+                fresh.HandleKey(Key.A, C);
+                Check(fresh.Selection == new Rect(0, 0, 2560, 1440), "Ctrl+A : tout l'écran sous la souris");
+                actions.Clear();
+                Check(Act(Key.Escape, ModifierKeys.None) == OverlayAction.Cancel, "Échap ferme l'écran de capture");
+                var auto = new OverlayView(cap, s, CaptureMode.Region);
+                bool autoBefore = s.AutoDetectWindows;
+                auto.HandleKey(Key.W, ModifierKeys.None);
+                Check(s.AutoDetectWindows != autoBefore, "W (avant de tracer) : sélection automatique des fenêtres");
+                s.AutoDetectWindows = autoBefore;
+                v.HandleKey(Key.M, ModifierKeys.None);
+                bool redacting = v.Redacting;
+                for (int i = 0; i < 300 && v.Redacting; i++) Pump(20);
+                Check(redacting, "M : masquage des infos sensibles lancé");
+
+                // Full screen (Shift+Print Screen): the whole area, toolbars visible on the screen
+                foreach (var (cursor, mon, file) in new[] { (new Point(900, 560), new Rect(0, 0, 2560, 1440), "1d-ecran-entier.png"),
+                                                            (new Point(3500, 500), new Rect(2560, 0, 1920, 1080), "1e-ecran-entier-ecran2.png") })
+                {
+                    var full = new OverlayView(cap, s, CaptureMode.FullScreen);
+                    full.TestSetCursor(cursor);
+                    full.TestSetSelection(mon);
+                    Render(full, cap.Width, cap.Height, 1.0, Path.Combine(outDir, file), new Int32Rect((int)mon.X, (int)mon.Y, (int)mon.Width, (int)mon.Height));
+                    var tb = full.TestBarRect(true); var ab = full.TestBarRect(false);
+                    Check(mon.Contains(tb) && mon.Contains(ab) && tb.Width > 10 && ab.Width > 10,
+                          $"écran entier ({mon.Width}×{mon.Height}) : barres d'outils et d'actions visibles dans l'écran");
+                }
+                var bigFull = new OverlayView(cap, s, CaptureMode.FullScreen);
+                Check(bigFull.Selection is Rect fr && (fr == new Rect(0, 0, 2560, 1440) || fr == new Rect(2560, 0, 1920, 1080)), "mode écran entier : l'écran sous la souris est choisi d'emblée");
+
+                // File names
+                var t0 = new DateTime(2026, 12, 19, 14, 32, 5);
+                var ns = new AppSettings();
+                Check(FileNames.For(ns, MediaKind.Photo, t0) == "Photo_19-12-2026_14-32" && FileNames.For(ns, MediaKind.Video, t0) == "Vidéo_19-12-2026_14-32"
+                      && FileNames.For(ns, MediaKind.Gif, t0) == "GIF_19-12-2026_14-32",
+                      "noms par défaut : Photo_19-12-2026_14-32.png, Vidéo_19-12-2026_14-32.mp4, GIF_19-12-2026_14-32.gif");
+                string letters = FileNames.Make(FileNames.Presets[3].Template, "Photo", t0);
+                Check(letters == "Photo du samedi 19 décembre 2026 à 14h32", "modèle en toutes lettres : « " + letters + " »");
+                string sorted = FileNames.Make(FileNames.Presets[2].Template, "GIF", t0);
+                Check(sorted == "GIF_2026-12-19_14-32", "modèle « année d'abord » : " + sorted);
+                Check(FileNames.Make("{type}_{jour}/{mois}:{année}?", "", t0) == "19-12-2026" && FileNames.Make("CON", "", t0) == "CON_"
+                      && FileNames.Make("   ", "Photo", t0) == "Photo_19-12-2026_14-32" && FileNames.Make("{TYPE} {Jour}", "Photo", t0) == "Photo 19"
+                      && FileNames.Unknown("{type}_{truc}").SequenceEqual(new[] { "truc" }) && FileNames.Unknown("{annee}").Length == 0,
+                      "noms toujours valides : caractères interdits remplacés, nom réservé, modèle vide, type vide, majuscules, élément inconnu signalé");
+
+                var dir = Path.Combine(outDir, "noms");
+                if (Directory.Exists(dir)) Directory.Delete(dir, true); // a previous run would leave "(2)" files
+                Directory.CreateDirectory(dir);
+                var img = BitmapSource.Create(4, 4, 96, 96, PixelFormats.Bgr32, null, new byte[64], 16);
+                app?.TestSetSettings(ns);
+                string first = ImageActions.SaveToFolder(img, dir, t0);
+                string second = ImageActions.SaveToFolder(img, dir, t0.AddSeconds(20));
+                Check(Path.GetFileName(first) == "Photo_19-12-2026_14-32.png" && Path.GetFileName(second) == "Photo_19-12-2026_14-32 (2).png"
+                      && File.GetLastWriteTime(first) == t0,
+                      "capture enregistrée : Photo_19-12-2026_14-32.png, puis « (2) » dans la même minute ; le fichier porte l'heure de la capture");
+                var custom = new AppSettings { FileNameTemplate = "Kadr {type} {année}{mois}{jour}-{heure}{minute}{seconde}", NamePhoto = "capture" };
+                app?.TestSetSettings(custom);
+                string mine = ImageActions.SaveToFolder(img, dir, t0);
+                Check(Path.GetFileName(mine) == "Kadr capture 20261219-143205.png", "modèle et mot personnels : " + Path.GetFileName(mine));
+
+                // Screens: lights and shortcut test, file names, icon menu
+                app.TestSetSettings(new AppSettings());
+                app.TestHotkeyActive = id => true;
+                app.TestHotkeyShared = id => false;
+                var keys = new SettingsWindow(app, "raccourcis");
+                keys.TestHotkeyTest(true);
+                keys.TestReceive(HotkeyIds.FullScreen, Hotkey.Parse("Shift+PrintScreen"));
+                RenderFrame(keys, 900, 760, Path.Combine(outDir, "9d-raccourcis-voyants.png"));
+                keys.Close();
+                var names = new SettingsWindow(app, "general");
+                names.TestScrollToEnd();
+                RenderFrame(names, 900, 640, Path.Combine(outDir, "8b-noms-des-fichiers.png"));
+                app.TestHotkeyActive = null;
+                app.TestHotkeyShared = null;
+                Check(File.Exists(Path.Combine(outDir, "9d-raccourcis-voyants.png")) && File.Exists(Path.Combine(outDir, "8b-noms-des-fichiers.png")),
+                      "écrans des voyants, de l'essai des raccourcis et des noms des fichiers enregistrés");
+            }
+            catch (Exception ex) { Check(false, "raccourcis et noms : " + ex); }
+            finally
+            {
+                if (app != null) { app.TestHotkeyActive = null; app.TestHotkeyShared = null; if (previous != null) app.TestSetSettings(previous); }
+            }
+        }
+
+        // ------------------------------------------------------------------ updates
+
+        static string ReleaseJson(string tag, string sha, bool prerelease = false)
+        {
+            string body = "## Installer\n\nTéléchargez **Kadr-Setup.exe** ci-dessous.\n\n## Nouveautés\n\n"
+                        + "- **Projecteur** (touche S) : tout s'assombrit sauf la zone tracée.\n"
+                        + "- **Loupe-bulle** : un détail agrandi ; voir [le guide](https://example.com).\n"
+                        + "- Les flous restent sous les dessins.\n\n![image](https://github.com/x.png)\n\n## Vérification\n\n```\n" + sha + "\n```\n";
+            var o = new
+            {
+                tag_name = tag,
+                name = "Kadr " + tag.TrimStart('v'),
+                draft = false,
+                prerelease,
+                html_url = "https://github.com/Osmivmdev/kadr/releases/tag/" + tag,
+                body,
+                assets = new[]
+                {
+                    new { name = "Kadr-Setup-" + tag.TrimStart('v') + ".exe", size = 2041153, digest = "sha256:" + sha,
+                          browser_download_url = "https://github.com/Osmivmdev/kadr/releases/download/" + tag + "/Kadr-Setup-" + tag.TrimStart('v') + ".exe" }
+                }
+            };
+            return System.Text.Json.JsonSerializer.Serialize(o);
+        }
+
+        static void TestUpdates(string outDir)
+        {
+            Section("15. Mises à jour");
+            try
+            {
+                const string sha = "f97ddcf0412971bd28592502acbb665fa36a2ac9846e9bb76a4df0df3fed7001";
+                var next = Updater.Parse(ReleaseJson("v9.8.7", sha));
+                Check(next != null && next.Version == new Version(9, 8, 7) && next.Version > Updater.Current && next.Sha256 == sha
+                      && next.AssetName == "Kadr-Setup-9.8.7.exe" && Updater.IsTrustedAsset(next.AssetUrl),
+                      $"réponse de GitHub lue : version 9.8.7 plus récente que {Updater.Current.ToString(3)}, installateur et empreinte trouvés");
+                var english = Updater.Notes("## Install\n\nRun it.\n\n## What's new\n\n- **Spotlight**: dims the rest.\n- `Ctrl+A` works.\n\n## Verification\n\n- not a note\n");
+                Check(next.Notes.Count == 3 && next.Notes[0] == "Projecteur (touche S) : tout s'assombrit sauf la zone tracée."
+                      && next.Notes[1] == "Loupe-bulle : un détail agrandi ; voir le guide."
+                      && english.Count == 2 && english[0] == "Spotlight: dims the rest." && english[1] == "Ctrl+A works.",
+                      "nouveautés reprises des notes de la version (« Nouveautés » ou « What's new »), sans la mise en forme");
+                var same = Updater.Parse(ReleaseJson("v" + Updater.Current.ToString(3), sha));
+                Check(same != null && !(same.Version > Updater.Current) && Updater.Parse(ReleaseJson("v9.9.9", sha, prerelease: true)) == null,
+                      "la même version n'est pas proposée ; une préversion non plus");
+                Check(!Updater.IsTrustedAsset("http://github.com/Osmivmdev/kadr/releases/download/v1/Kadr-Setup-1.exe")
+                      && !Updater.IsTrustedAsset("https://evil.example/Osmivmdev/kadr/releases/download/v1/Kadr-Setup-1.exe")
+                      && !Updater.IsTrustedAsset("https://github.com/autre/kadr/releases/download/v1/Kadr-Setup-1.exe")
+                      && !Updater.IsTrustedAsset("https://github.com/Osmivmdev/kadr-releases/releases/download/v1/Kadr-Setup-1.exe"),
+                      "seul un installateur des versions de Kadr sur GitHub (https) peut être téléchargé");
+
+                // Verified download, served locally
+                var payload = new byte[300_000];
+                new Random(7).NextBytes(payload);
+                string good = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
+                int port = 18000 + new Random().Next(2000);
+                using var http = new HttpListener();
+                http.Prefixes.Add($"http://localhost:{port}/");
+                http.Start();
+                _ = Task.Run(async () =>
+                {
+                    while (http.IsListening)
+                    {
+                        try
+                        {
+                            var ctx = await http.GetContextAsync();
+                            ctx.Response.ContentLength64 = payload.Length;
+                            await ctx.Response.OutputStream.WriteAsync(payload);
+                            ctx.Response.Close();
+                        }
+                        catch { break; }
+                    }
+                });
+                Updater.TestAllowUrl = u => u.StartsWith($"http://localhost:{port}/");
+                var rel = new ReleaseInfo { Version = new Version(9, 8, 7), AssetName = "Kadr-Setup-9.8.7.exe", AssetUrl = $"http://localhost:{port}/Kadr-Setup-9.8.7.exe", Sha256 = good, Size = payload.Length };
+                double last = 0;
+                string file = Wait(Updater.DownloadAsync(rel, new SyncProgress(f => last = f), CancellationToken.None));
+                bool okFile = File.Exists(file) && Updater.Sha256Of(file) == good && last > 0.99;
+                rel.Sha256 = new string('0', 64);
+                bool refused = false;
+                try { Wait(Updater.DownloadAsync(rel, null, CancellationToken.None)); } catch (Exception ex) { refused = ex.GetBaseException() is InvalidOperationException; }
+                bool cleaned = !File.Exists(file + ".part");
+                Updater.TestAllowUrl = null;
+                http.Stop();
+                Check(okFile && refused && cleaned, "installateur téléchargé puis vérifié (SHA-256) ; une empreinte fausse le fait supprimer sans le lancer");
+                try { File.Delete(file); } catch { }
+
+                // The window
+                var w = UpdateWindow.TestCreate(next, new AppSettings());
+                RenderFrame(w, 560, 470, Path.Combine(outDir, "21-mise-a-jour.png"));
+                w.Close();
+                Check(File.Exists(Path.Combine(outDir, "21-mise-a-jour.png")), "fenêtre « Nouvelle version de Kadr » enregistrée");
+            }
+            catch (Exception ex) { Check(false, "mises à jour : " + ex); Updater.TestAllowUrl = null; }
+        }
+
+        /// <summary>Progress&lt;T&gt; without going through the UI thread (the self-test waits for the result on it).</summary>
+        sealed class SyncProgress : IProgress<double>
+        {
+            readonly Action<double> _a;
+            public SyncProgress(Action<double> a) => _a = a;
+            public void Report(double v) => _a(v);
+        }
+
         static byte[] RenderPixels(FrameworkElement el, int w, int h)
         {
             el.Measure(new Size(w, h));
@@ -960,7 +1220,7 @@ namespace Kadr
             return px;
         }
 
-        // ------------------------------------------------------------------ thèmes et écrans
+        // ------------------------------------------------------------------ themes and screens
 
         static void TestThemesAndScreens(CaptureResult cap, string outDir)
         {
@@ -975,14 +1235,14 @@ namespace Kadr
             Theme.Apply(new AppSettings { ThemeMode = "dark", Accent = "windows" });
             Check(win != null && Theme.AccentColor == win.Value, $"accent « comme Windows » : {Theme.Hex(Theme.AccentColor)}");
 
-            // Écrans en sombre, bleu Kadr
+            // Screens in dark mode, Kadr blue
             Theme.Apply(new AppSettings { ThemeMode = "dark", Accent = "kadr" });
             var s = new AppSettings();
             var screens = new List<(string File, Func<FrameworkElement> Build, double W, double H)>();
             SettingsShots(s, outDir, "sombre");
             RenderElement(new TrayMenu(app).Card, 450, 520, Path.Combine(outDir, "14-menu.png"));
 
-            // Overlay et réglages en clair, accent orange
+            // Overlay and settings in light mode, orange accent
             Theme.Apply(new AppSettings { ThemeMode = "light", Accent = "#F7821B" });
             var light = new OverlayView(cap, new AppSettings(), CaptureMode.Region);
             light.TestSetSelection(new Rect(150, 110, 1100, 640));
@@ -1015,7 +1275,7 @@ namespace Kadr
         }
 
 
-        // ------------------------------------------------------------------ démo
+        // ------------------------------------------------------------------ demo
 
         static void AddDemoAnnotations(OverlayView view, CaptureResult cap)
         {
@@ -1049,7 +1309,7 @@ namespace Kadr
                 dc.DrawRectangle(Brush("#22303F"), null, new Rect(2560, 0, 1920, 1080));
                 dc.DrawRectangle(Brushes.Black, null, new Rect(2560, 1080, 1920, 360));
 
-                // Fenêtre « navigateur » avec une facture
+                // "Browser" window with an invoice
                 var win = new Rect(120, 80, 1400, 900);
                 dc.DrawRoundedRectangle(Brushes.White, null, win, 10, 10);
                 dc.DrawRectangle(Brush("#E9ECF1"), null, new Rect(120, 80, 1400, 44));
@@ -1082,7 +1342,7 @@ namespace Kadr
                 TxtValue(dc, "Réglé par carte ", "4539 1488 0343 6467", " · IBAN FR76 3000 6000 0112 3456 7890 189", 17, "#3A404B", 180, 700, "carte");
                 TxtValue(dc, "Réglé par carte 4539 1488 0343 6467 · IBAN ", "FR76 3000 6000 0112 3456 7890 189", "", 17, "#3A404B", 180, 700, "IBAN", draw: false);
 
-                // Fenêtre de messages
+                // Messages window
                 var chat = new Rect(1600, 160, 700, 600);
                 dc.DrawRoundedRectangle(Brushes.White, null, chat, 10, 10);
                 Txt(dc, "Messages · Équipe compta", 18, "#0F1115", 1625, 180, true);
@@ -1107,11 +1367,11 @@ namespace Kadr
                     TxtValue(dc, pre, val, post, 16, "#0F1115", 1640, by, name);
                 }
 
-                // Fenêtre sur le 2e écran
+                // Window on the 2nd monitor
                 dc.DrawRoundedRectangle(Brushes.White, null, new Rect(3000, 200, 1100, 700), 10, 10);
                 Txt(dc, "Tableau des dépenses T4", 24, "#0F1115", 3030, 230, true);
 
-                // Barre des tâches
+                // Taskbar
                 dc.DrawRectangle(Brush("#101319"), null, new Rect(0, 1392, 2560, 48));
             }
             var rtb = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32);
@@ -1135,7 +1395,7 @@ namespace Kadr
 
         static SolidColorBrush Brush(string hex) => Theme.Frozen((Color)ColorConverter.ConvertFromString(hex));
 
-        /// <summary>Dessine « avant + valeur + après » et note la boîte exacte de la valeur (encre comprise).</summary>
+        /// <summary>Draws "before + value + after" and records the exact box of the value (ink included).</summary>
         static void TxtValue(DrawingContext dc, string before, string value, string afterText, double size, string hex, double x, double y, string name, bool draw = true)
         {
             var tf = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
@@ -1154,7 +1414,7 @@ namespace Kadr
             dc.DrawText(ft, new Point(x, y));
         }
 
-        // ------------------------------------------------------------------ rendu hors écran
+        // ------------------------------------------------------------------ off-screen rendering
 
         static T Wait<T>(Task<T> t)
         {
@@ -1186,7 +1446,7 @@ namespace Kadr
             Save(result, path);
         }
 
-        /// <summary>Une fenêtre « style Mac » telle qu'à l'écran (cadre, feux tricolores), en 1,5×.</summary>
+        /// <summary>A "Mac-style" window as on screen (frame, traffic lights), at 1.5×.</summary>
         static void RenderFrame(Window w, double width, double height, string path)
         {
             var frame = MacWindow.PreviewFrame(w, width, height);

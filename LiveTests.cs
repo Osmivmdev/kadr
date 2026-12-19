@@ -12,15 +12,15 @@ using System.Windows.Media.Imaging;
 namespace Kadr
 {
     /// <summary>
-    /// Essai réel de la capture avec défilement (Kadr.exe --scroll-test dossier) : une fenêtre de test
-    /// avec en-tête et pied fixes s'ouvre quelques secondes, Kadr la fait défiler et l'assemble.
-    /// La souris est déplacée au centre de la fenêtre pendant l'essai, puis remise à sa place.
+    /// Real scrolling-capture test (Kadr.exe --scroll-test folder): a test window
+    /// with a fixed header and footer opens for a few seconds, Kadr scrolls it and stitches it.
+    /// The mouse is moved to the center of the window during the test, then put back.
     /// </summary>
     static class LiveTests
     {
         /// <summary>
-        /// Kadr.exe --window-test dossier : ouvre quelques secondes les Réglages et une notification sur le vrai écran
-        /// (matière Mica, feux tricolores, ombres), les photographie puis se ferme. Ne prend pas le verrou d'instance unique.
+        /// Kadr.exe --window-test folder: opens the Settings and a notification on the real screen for a few seconds
+        /// (Mica material, traffic lights, shadows), photographs them, then quits. Does not take the single-instance lock.
         /// </summary>
         public static async void RunWindows(string dir)
         {
@@ -60,8 +60,8 @@ namespace Kadr
         }
 
         /// <summary>
-        /// Kadr.exe --record-test dossier : une fenêtre de test animée s'ouvre quelques secondes ; Kadr l'enregistre
-        /// en vrai (cadre, barre de contrôle, capture régulière) en MP4 puis en GIF, et relit les fichiers.
+        /// Kadr.exe --record-test folder: an animated test window opens for a few seconds; Kadr records it
+        /// for real (frame, control bar, regular capture) as MP4 then GIF, and reads the files back.
         /// </summary>
         public static async void RunRecord(string dir)
         {
@@ -100,7 +100,7 @@ namespace Kadr
                     Recorder.Finished += h;
                     Recorder.Start(zone, kind, s);
                     bool started = Recorder.Current != null;
-                    // Un clic et Ctrl+C, comme s'ils venaient de la souris et du clavier, au bout d'une seconde
+                    // A click and Ctrl+C, as if they came from the mouse and keyboard, after one second
                     double clickMs = -1;
                     var clickPt = new Point(zone.X + (int)(zone.Width * 0.94), zone.Y + (int)(zone.Height * 0.1));
                     if (kind == RecordKind.Video && Recorder.Current?.Input is InputOverlay input)
@@ -134,6 +134,10 @@ namespace Kadr
                         report.AppendLine($"      relu : {n} images");
                         ok = n > 10;
                     }
+                    string expectName = kind == RecordKind.Video ? "Vidéo_" : "GIF_";
+                    bool named = path != null && Path.GetFileName(path).StartsWith(expectName + DateTime.Now.ToString("dd-MM-yyyy"));
+                    report.AppendLine((named ? "OK    " : "ÉCHEC ") + $"nom de l'enregistrement : {Path.GetFileName(path)}");
+                    ok &= named;
                     report.AppendLine((ok ? "OK    " : "ÉCHEC ") + $"enregistrement {kind} réel");
                     if (!ok) { code = 1; continue; }
 
@@ -170,7 +174,7 @@ namespace Kadr
                         if (!inputOk) code = 1;
                     }
 
-                    // Montage : ne garder qu'une seconde de l'enregistrement réel
+                    // Editor: keep only one second of the real recording
                     var clip = RecordedClip.FromFile(path, kind == RecordKind.Video ? s.VideoFps : s.GifFps);
                     string cut = Path.Combine(dir, "extrait" + clip.Extension);
                     var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -189,6 +193,187 @@ namespace Kadr
             finally { w?.Close(); }
             File.WriteAllText(Path.Combine(dir, "rapport-enregistrement.txt"), report.ToString(), new UTF8Encoding(true));
             Application.Current.Shutdown(code);
+        }
+
+        // ------------------------------------------------------------------ shortcuts, pressed for real
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct KEYBDINPUT { public short wVk, wScan; public int dwFlags, time; public IntPtr extra; }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 40)]
+        struct INPUT { [System.Runtime.InteropServices.FieldOffset(0)] public int type; [System.Runtime.InteropServices.FieldOffset(8)] public KEYBDINPUT ki; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);
+
+        const int KEYUP = 2, EXTENDED = 1;
+        const short LCTRL = 0xA2, LALT = 0xA4, LSHIFT = 0xA0, LWIN = 0x5B, SNAP = 0x2C;
+
+        /// <summary>A simulated key, marked so that Kadr's hook handles it like a real one.</summary>
+        static INPUT K(short vk, bool up, bool extended = false, short scan = 0) =>
+            new INPUT { type = 1, ki = new KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = (up ? KEYUP : 0) | (extended ? EXTENDED : 0), extra = KeyboardHook.TestMarker } };
+
+        static INPUT[] Combo(params short[] keys) =>
+            keys.Select(k => K(k, false, k == SNAP || k == LWIN)).Concat(keys.Reverse().Select(k => K(k, true, k == SNAP || k == LWIN))).ToArray();
+
+        static void Press(INPUT[] seq) => SendInput((uint)seq.Length, seq, System.Runtime.InteropServices.Marshal.SizeOf<INPUT>());
+
+        /// <summary>
+        /// Presses each global shortcut (simulated keys) and checks that the right action arrives,
+        /// including with the "fake Shift" events many keyboards send around Print Screen.
+        /// In test mode: nothing is run. The installed Kadr must be closed during the test.
+        /// </summary>
+        public static async void RunHotkeys(string dir)
+        {
+            var report = new StringBuilder();
+            int code = 0;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                Paths.Override = dir;
+                var s = new AppSettings();
+                var app = (App)Application.Current;
+                app.TestSetSettings(s);
+                Theme.Apply(s);
+                var hk = app.TestStartHotkeys();
+                foreach (var b in hk.Bindings)
+                {
+                    bool active = hk.IsActive(b);
+                    report.AppendLine((active ? "OK    " : "ÉCHEC ") + $"{b.Key.Display} obtenu ({b.Label})");
+                    if (!active) code = 1;
+                }
+                if (code != 0) report.AppendLine("      Un raccourci est déjà pris : fermez le Kadr installé (ou l'autre appli) avant l'essai.");
+
+                var got = new System.Collections.Generic.List<(string Id, Hotkey Key)>();
+                hk.TestSink = (id, key) => got.Add((id, key));
+
+                var cases = new (string What, INPUT[] Keys, string Expected)[]
+                {
+                    ("Impr. écran", Combo(SNAP), HotkeyIds.Region),
+                    ("Ctrl+Impr. écran", Combo(LCTRL, SNAP), HotkeyIds.LastRegion),
+                    ("Maj+Impr. écran", Combo(LSHIFT, SNAP), HotkeyIds.FullScreen),
+                    ("Maj+Impr. écran, clavier qui envoie un faux relâchement de Maj", new[]
+                    {
+                        K(LSHIFT, false, scan: 0x2A), K(LSHIFT, true, true, 0x2A), K(SNAP, false, true), K(SNAP, true, true),
+                        K(LSHIFT, false, true, 0x2A), K(LSHIFT, true, scan: 0x2A)
+                    }, HotkeyIds.FullScreen),
+                    ("Impr. écran, clavier qui envoie un faux appui sur Maj", new[]
+                    {
+                        K(LSHIFT, false, true, 0x2A), K(SNAP, false, true), K(SNAP, true, true), K(LSHIFT, true, true, 0x2A)
+                    }, HotkeyIds.Region),
+                    ("Alt+Impr. écran (sans raccourci propre)", Combo(LALT, SNAP), HotkeyManager.FallbackRegion),
+                    ("Win+Impr. écran", Combo(LWIN, SNAP), HotkeyManager.FallbackFullScreen),
+                    ("Win+Maj+S", Combo(LWIN, LSHIFT, 0x53), HotkeyManager.WinShiftSId),
+                    ("Ctrl+Alt+K", Combo(LCTRL, LALT, 0x4B), HotkeyIds.Backup),
+                    ("Ctrl+Alt+S", Combo(LCTRL, LALT, 0x53), HotkeyIds.Scroll),
+                    ("Ctrl+Alt+R", Combo(LCTRL, LALT, 0x52), HotkeyIds.Video),
+                    ("Ctrl+Alt+G", Combo(LCTRL, LALT, 0x47), HotkeyIds.Gif),
+                    ("Ctrl+Alt+P", Combo(LCTRL, LALT, 0x50), HotkeyIds.Settings),
+                };
+                int n = 0;
+                foreach (var (what, keys, expected) in cases)
+                {
+                    got.Clear();
+                    // Every other case, the hook has just been reinstalled (Kadr reinstalls it every 5 s)
+                    if (n++ % 2 == 1) hk.RefreshHook();
+                    Press(keys);
+                    for (int i = 0; i < 60 && got.Count == 0; i++) await Task.Delay(25);
+                    await Task.Delay(150); // a single action per press
+                    bool ok = got.Count == 1 && got[0].Id == expected;
+                    string seen = got.Count == 0 ? "rien reçu" : string.Join(", ", got.Select(g => $"{g.Key.Display} → {g.Id}"));
+                    report.AppendLine((ok ? "OK    " : "ÉCHEC ") + $"{what} → {expected} ({seen})");
+                    if (!ok) code = 1;
+                }
+                hk.TestSink = null;
+                hk.Dispose();
+            }
+            catch (Exception ex) { report.AppendLine("ERREUR : " + ex); code = 1; }
+            finally
+            {
+                // No key may stay down after the test
+                Press(new[] { K(LCTRL, true), K(LALT, true), K(LSHIFT, true), K(LWIN, true, true) });
+            }
+            report.AppendLine(code == 0 ? "Résultat : tout est OK" : "Résultat : échec");
+            File.WriteAllText(Path.Combine(dir, "rapport-raccourcis.txt"), report.ToString(), new UTF8Encoding(true));
+            Application.Current.Shutdown(code);
+        }
+
+        // ------------------------------------------------------------------ capture screen keyboard
+
+        /// <summary>
+        /// Another app in the foreground, then a capture started as if by a shortcut: the capture screen
+        /// must take the keyboard right away (Ctrl+A selects the full screen, Esc closes), without a click.
+        /// </summary>
+        public static async void RunFocus(string dir)
+        {
+            var report = new StringBuilder();
+            int code = 0;
+            System.Diagnostics.Process dummy = null;
+            OverlayWindow overlay = null;
+            void Line(bool ok, string what) { report.AppendLine((ok ? "OK    " : "ÉCHEC ") + what); if (!ok) code = 1; }
+            try
+            {
+                Directory.CreateDirectory(dir);
+                Paths.Override = dir;
+                var s = new AppSettings();
+                var app = (App)Application.Current;
+                app.TestSetSettings(s);
+                Theme.Apply(s);
+                overlay = app.TestPrepareOverlay();
+                Native.LegacyForeground = Environment.GetCommandLineArgs().Contains("--legacy");
+                if (Native.LegacyForeground) report.AppendLine("      (ancienne méthode de la 0.4.0, pour comparaison)");
+
+                // 1. Another app takes the foreground
+                dummy = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath, "--focus-dummy") { UseShellExecute = false });
+                bool other = false;
+                for (int i = 0; i < 100 && !other; i++)
+                {
+                    await Task.Delay(50);
+                    var fg = Native.GetForegroundWindow();
+                    other = fg != IntPtr.Zero && Native.GetWindowThreadProcessId(fg, out uint pid) != 0 && pid == (uint)dummy.Id;
+                }
+                Line(other, "une autre appli est au premier plan avant la capture");
+                await Task.Delay(300);
+
+                // 2. Capture started as if by a shortcut, without a click
+                app.StartCapture(CaptureMode.Region);
+                await Task.Delay(500);
+                var hwnd = new WindowInteropHelper(overlay).Handle;
+                bool front = Native.GetForegroundWindow() == hwnd;
+                Line(front && overlay.Foreground != null, $"l'écran de capture prend le clavier dès son ouverture ({overlay.Foreground ?? "refusé"})");
+
+                // 3. Ctrl+A right away: the full screen under the mouse
+                Press(Combo(LCTRL, 0x41));
+                await Task.Delay(400);
+                var view = overlay.View;
+                var mon = view == null ? Int32Rect.Empty : view.Cap.MonitorAt(view.CursorPx);
+                bool all = view?.Selection is Rect r && (int)r.Width == mon.Width && (int)r.Height == mon.Height;
+                Line(all, $"Ctrl+A juste après l'ouverture : l'écran entier est choisi ({(view?.Selection is Rect rr ? $"{rr.Width}×{rr.Height}" : "rien")})");
+
+                // 4. Esc closes
+                Press(Combo(0x1B));
+                await Task.Delay(400);
+                Line(!overlay.IsOpen, "Échap ferme l'écran de capture");
+            }
+            catch (Exception ex) { report.AppendLine("ERREUR : " + ex); code = 1; }
+            finally
+            {
+                Press(new[] { K(LCTRL, true), K(LALT, true), K(LSHIFT, true) });
+                try { if (overlay != null && overlay.IsOpen) overlay.Dismiss(); } catch { }
+                try { dummy?.Kill(); } catch { }
+            }
+            report.AppendLine(code == 0 ? "Résultat : tout est OK" : "Résultat : échec");
+            File.WriteAllText(Path.Combine(dir, "rapport-clavier.txt"), report.ToString(), new UTF8Encoding(true));
+            Application.Current.Shutdown(code);
+        }
+
+        /// <summary>The "other app" window of the test: it takes the foreground, then waits.</summary>
+        public static void RunFocusDummy()
+        {
+            var box = new TextBox { Text = "Autre appli : Ctrl+A ne doit pas arriver ici.", Margin = new Thickness(12), FontSize = 14 };
+            var w = new Window { Title = "Kadr essai (autre appli)", Width = 420, Height = 120, Left = 40, Top = 40, Content = box, ShowActivated = true };
+            w.Loaded += (s, e) => { Native.BringToFront(w); box.Focus(); };
+            w.Show();
+            var quit = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            quit.Tick += (s, e) => Application.Current.Shutdown(0);
+            quit.Start();
         }
 
         static void SavePng(byte[] bgra, int w, int h, string path)

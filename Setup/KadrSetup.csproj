@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Installateur de Kadr. Il vise le .NET Framework 4.8, présent d'office dans Windows 10 et 11 :
-    l'installateur démarre partout sans rien installer d'autre. Kadr lui-même (net10) est embarqué
-    en version autonome, collé à la fin de cet exe par build-installer.ps1.
+    Kadr installer. It targets .NET Framework 4.8, built into Windows 10 and 11:
+    the installer starts everywhere without installing anything else. Kadr itself (net10) is
+    packed and appended to the end of this exe by build-installer.ps1.
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -16,13 +16,13 @@
     <RootNamespace>KadrSetup</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\kadr.ico</ApplicationIcon>
-    <!-- 64 bits sur un Windows 64 bits : bon dossier Program Files et bonne vue du registre -->
+    <!-- 64-bit on 64-bit Windows: right Program Files folder and right registry view -->
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <Product>Kadr</Product>
     <Company>Kadr</Company>
-    <!-- Nom affiché par Windows, notamment dans la demande de droits administrateur -->
+    <!-- Name shown by Windows, notably in the administrator rights prompt -->
     <AssemblyTitle>Installation de Kadr</AssemblyTitle>
     <Description>Installation de Kadr</Description>
     <Copyright>Kadr</Copyright>
@@ -33,7 +33,7 @@
 
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
-    <!-- Icônes des autres applis de capture (page « Autres applis ») -->
+    <!-- Icons of the other capture apps ("Autres applis" page) -->
     <Reference Include="System.Drawing" />
   </ItemGroup>
 

@@ -12,7 +12,7 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    /// <summary>Une info sensible trouvée dans l'image.</summary>
+    /// <summary>A piece of sensitive info found in the image.</summary>
     public sealed class SensitiveHit
     {
         public Rect Rect;
@@ -21,14 +21,14 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Floutage automatique, 100 % local. L'OCR de Windows lit l'image, puis Kadr cherche :
+    /// Automatic blurring, 100% local. The Windows OCR reads the image, then Kadr looks for:
     /// <list type="bullet">
-    /// <item>des formats reconnaissables : e-mails, cartes (clé de Luhn), IBAN (clé 97), téléphones, n° de sécurité
-    /// sociale (clé), adresses IP, clés d'API et jetons ;</item>
-    /// <item>des repères : « @ », « + » suivi de chiffres, et des libellés (« Mot de passe : », « Tél. : »,
-    /// « Identifiant », « IBAN »…) dont la valeur est masquée, même quand elle est dans la colonne d'à côté.</item>
+    /// <item>recognizable formats: e-mails, cards (Luhn check), IBAN (mod 97), phone numbers, social security
+    /// numbers (check key), IP addresses, API keys and tokens;</item>
+    /// <item>markers: "@", "+" followed by digits, and labels ("Mot de passe :", "Tél. :",
+    /// "Identifiant", "IBAN"…) whose value is masked, even when it sits in the next column.</item>
     /// </list>
-    /// Chaque zone est ensuite recalée sur les vrais pixels du texte, pour ne rien laisser dépasser.
+    /// Each area is then snapped to the real pixels of the text, so nothing sticks out.
     /// </summary>
     public static class Redactor
     {
@@ -39,7 +39,7 @@ namespace Kadr
         static readonly Regex Card = new Regex(@"(?<![\d])(?:\d[ \-]?){12,18}\d(?![\d])", Opt);
         static readonly Regex Iban = new Regex(@"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", Opt);
         static readonly Regex PhoneFr = new Regex(@"(?<![\d+])(?:\+33 ?(?:\(0\) ?)?|0)[1-9](?:[ .\-]?\d{2}){4}(?!\d)", Opt);
-        /// <summary>Repère « + » : indicatif international suivi de 6 à 14 chiffres.</summary>
+        /// <summary>"+" marker: international prefix followed by 6 to 14 digits.</summary>
         static readonly Regex PhoneIntl = new Regex(@"\+ ?\d{1,3}(?:[ .\-]?(?:\(0\))?[ .\-]?\d{1,4}){2,6}(?!\d)", Opt);
         static readonly Regex Nir = new Regex(@"(?<!\d)[12] ?\d{2} ?(?:0[1-9]|1[0-2]|[2-9]\d) ?(?:\d{2}|2A|2B) ?\d{3} ?\d{3}(?: ?\d{2})?(?!\d)", Opt);
         static readonly Regex Ipv4 = new Regex(@"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])", Opt);
@@ -53,13 +53,13 @@ namespace Kadr
             new Regex(@"\bAKIA[0-9A-Z]{16}\b", Opt),
             new Regex(@"\bAIza[0-9A-Za-z_\-]{30,}", Opt),
             new Regex(@"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}", Opt),
-            // préfixe_live_xxx : l'OCR lit souvent les « _ » comme des espaces
+            // prefix_live_xxx: the OCR often reads "_" as spaces
             new Regex(@"\b[A-Za-z]{2,10}[_ ](?:live|test|prod|secret|key|token|api)[_ ][A-Za-z0-9]{6,}", Opt),
-            // long jeton mélangeant lettres et chiffres
+            // long token mixing letters and digits
             new Regex(@"\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{20,}\b", Opt),
         };
 
-        /// <summary>Libellés suivis d'une valeur à masquer, par catégorie.</summary>
+        /// <summary>Labels followed by a value to mask, by category.</summary>
         static readonly (string Kind, Regex Label)[] Labels =
         {
             ("secret", new Regex(@"(?<![\p{L}\d])(?:mots? ?de ?passe|mdp|password|passwd|pwd|passcode|pass|code ?(?:secret|pin|d['’ ]?acc[eè]s|de ?v[ée]rification|confidentiel)|pin|otp|secret|token|jeton|api[ _\-]?key|cl[ée]s? ?(?:d['’ ]?api|secr[eè]te|priv[ée]e|de ?licence|wi-?fi)|wi-?fi)", OptI)),
@@ -86,8 +86,8 @@ namespace Kadr
         // =====================================================================
 
         /// <summary>
-        /// Lit l'image avec l'OCR de Windows, relit mot par mot les lignes qu'il a sautées (Windows tait toute ligne
-        /// qui contient un vrai numéro de carte), puis recale chaque zone sur les pixels du texte.
+        /// Reads the image with the Windows OCR, re-reads word by word the lines it skipped (Windows withholds any line
+        /// containing a real card number), then snaps each area to the pixels of the text.
         /// </summary>
         public static async Task<List<SensitiveHit>> DetectAsync(BitmapSource img, AppSettings s)
         {
@@ -103,7 +103,7 @@ namespace Kadr
             }
 
             var full = await Ocr.RecognizeLinesAsync(img);
-            if (full == null) return hits; // pas de langue OCR installée
+            if (full == null) return hits; // no OCR language installed
             var known = full.SelectMany(l => l.Words).Select(w => w.Rect).ToList();
             var all = new List<OcrLine>(full);
             all.AddRange(await ReadSkippedLinesAsync(img, known));
@@ -117,7 +117,7 @@ namespace Kadr
                 var pixels = new InkMap(img);
                 var read = all.SelectMany(l => l.Words).Select(w => w.Rect).ToList();
                 foreach (var h in hits) h.Rect = pixels.ExtendUnread(pixels.Snap(h.Rect, read), read);
-                // deux zones qui se touchent après recalage n'en font qu'une
+                // two areas touching after snapping become one
                 for (int i = 0; i < hits.Count; i++)
                     for (int j = hits.Count - 1; j > i; j--)
                         if (hits[i].Rect.IntersectsWith(hits[j].Rect)) { hits[i].Rect = Rect.Union(hits[i].Rect, hits[j].Rect); hits.RemoveAt(j); }
@@ -125,12 +125,12 @@ namespace Kadr
             return hits;
         }
 
-        /// <summary>Pour l'autotest : trace de la relecture des lignes sautées.</summary>
+        /// <summary>For the self-test: trace of the re-reading of skipped lines.</summary>
         internal static List<string> Trace;
 
         /// <summary>
-        /// Repère les lignes de texte de l'image (profil des pixels d'encre, ligne par ligne) que l'OCR n'a pas
-        /// rendues, et les relit par morceaux : aucun morceau ne contient alors un numéro complet.
+        /// Finds the text lines of the image (profile of ink pixels, row by row) that the OCR did not
+        /// return, and re-reads them in pieces: no piece then holds a full number.
         /// </summary>
         static async Task<List<OcrLine>> ReadSkippedLinesAsync(BitmapSource img, List<Rect> known)
         {
@@ -140,7 +140,7 @@ namespace Kadr
             var px = new byte[w * h * 4];
             bgra.CopyPixels(px, w * 4, 0);
 
-            // Encre : pixel nettement différent de la couleur la plus fréquente de sa ligne
+            // Ink: pixel clearly different from the most frequent color of its row
             var ink = new bool[w * h];
             var rowInk = new int[h];
             var counts = new Dictionary<int, int>();
@@ -161,7 +161,7 @@ namespace Kadr
                 }
             }
 
-            // Bandes de texte : lignes consécutives avec un peu d'encre (pas un filet plein)
+            // Text bands: consecutive rows with some ink (not a solid rule)
             var bands = new List<(int Y0, int Y1)>();
             int start = -1;
             for (int y = 0; y <= h; y++)
@@ -216,7 +216,7 @@ namespace Kadr
             var read = await ReadPieceAsync(img, x0, x1, y0, y1);
             int bh = y1 - y0 + 1;
             if (read.Count > 0 || depth >= 4 || x1 - x0 < bh * 2) return read;
-            // Coupe au plus large espace vide du tiers central (entre deux mots, le plus souvent)
+            // Cut at the widest blank space of the middle third (between two words, most of the time)
             int third = (x1 - x0) / 3, bestStart = -1, bestLen = 0;
             for (int x = x0 + third; x <= x1 - third; x++)
             {
@@ -250,21 +250,21 @@ namespace Kadr
         }
 
         // =====================================================================
-        // Règles (sans OCR : testables)
+        // Rules (no OCR: testable)
         // =====================================================================
 
-        /// <summary>Cherche dans les lignes lues.</summary>
+        /// <summary>Searches the lines read.</summary>
         public static List<SensitiveHit> Detect(IEnumerable<OcrLine> lines, AppSettings s)
         {
             var list = lines.Where(l => l.Words.Count > 0).ToList();
             var hits = new List<SensitiveHit>();
             foreach (var line in list) DetectLine(line, s, hits, labelsOnly: false);
-            // Libellé et valeur dans deux colonnes (tableaux, fiches) : on relit chaque rangée d'un bout à l'autre.
+            // Label and value in two columns (tables, forms): each row is read again from end to end.
             foreach (var row in Rows(list)) DetectLine(row, s, hits, labelsOnly: true);
             return hits;
         }
 
-        /// <summary>Lignes alignées horizontalement réunies en une rangée, séparées par « | ».</summary>
+        /// <summary>Horizontally aligned lines merged into one row, separated by "|".</summary>
         static IEnumerable<OcrLine> Rows(List<OcrLine> lines)
         {
             var boxes = lines.Select(l => (Line: l, Box: Box(l))).OrderBy(x => x.Box.Y).ToList();
@@ -324,7 +324,7 @@ namespace Kadr
                 var r = words[first].Rect;
                 for (int i = first + 1; i <= last; i++) if (words[i].Text != "|") r.Union(words[i].Rect);
                 double padX = Math.Max(3, r.Height * 0.3), padY = Math.Max(2, r.Height * 0.22);
-                // la marge s'arrête avant le mot voisin (« mail » devant l'adresse, « ce » après le numéro)
+                // the margin stops before the neighboring word ("mail" before the address, "ce" after the number)
                 double left = r.Left - padX, right = r.Right + padX;
                 if (first > 0 && words[first - 1].Text != "|" && words[first - 1].Rect.Right <= r.Left) left = Math.Max(left, Math.Min(r.Left, words[first - 1].Rect.Right + 1));
                 if (last + 1 < words.Count && words[last + 1].Text != "|" && words[last + 1].Rect.Left >= r.Right) right = Math.Min(right, Math.Max(r.Right, words[last + 1].Rect.Left - 1));
@@ -362,7 +362,7 @@ namespace Kadr
                 foreach (Match m in Ipv4.Matches(digits)) Add(m.Index, m.Length, "adresse IP");
             }
 
-            // Libellés : la valeur qui suit est masquée
+            // Labels: the value that follows is masked
             foreach (var (kind, rx) in Labels)
             {
                 foreach (Match m in rx.Matches(text))
@@ -376,14 +376,14 @@ namespace Kadr
         }
 
         /// <summary>
-        /// Mots de la valeur qui suit un libellé : après « : », « = » ou « | » (quelques mots du libellé peuvent
-        /// précéder : « Clé d'API client : »), ou directement si la valeur ressemble à une donnée (chiffres, @…).
-        /// La valeur s'arrête au prochain séparateur (« · », « | », « — ») ou à la fin de la ligne.
+        /// Words of the value following a label: after ":", "=" or "|" (a few words of the label may
+        /// come first: "Clé d'API client :"), or directly if the value looks like data (digits, @…).
+        /// The value stops at the next separator ("·", "|", "—") or at the end of the line.
         /// </summary>
         static (int First, int Last) ValueAfterLabel(List<OcrWord> words, int labelWord, string kind)
         {
             int i = labelWord;
-            // le séparateur peut être collé au libellé (« Tél.: ») ou au mot suivant
+            // the separator may be stuck to the label ("Tél.:") or to the next word
             bool explicitSep = Regex.IsMatch(words[i].Text, @"[:=]$");
             int fillers = 0;
             for (int k = i + 1; k < words.Count && !explicitSep && fillers <= 2; k++)
@@ -391,8 +391,8 @@ namespace Kadr
                 string t = words[k].Text;
                 if (t == ":" || t == "=" || t == "|" || t == "→" || t == "-" || t == "–") { explicitSep = true; i = k; break; }
                 if (t.EndsWith(":") || t.EndsWith("=")) { explicitSep = true; i = k; break; }
-                if (t.StartsWith(":") && t.Length > 1) { explicitSep = true; i = k - 1; break; } // « :valeur » collé
-                if (t.Any(char.IsDigit) || t.Contains('@') || t.Contains('+')) break; // la valeur commence ici
+                if (t.StartsWith(":") && t.Length > 1) { explicitSep = true; i = k - 1; break; } // ":value" stuck together
+                if (t.Any(char.IsDigit) || t.Contains('@') || t.Contains('+')) break; // the value starts here
                 if (t.Length > 14) break;
                 fillers++;
                 if (fillers > 2) break;
@@ -401,7 +401,7 @@ namespace Kadr
             if (first >= words.Count) return (-1, -1);
             if (!explicitSep)
             {
-                // Sans séparateur, il faut que ça ressemble à une donnée (« Tél 06… », « mot de passe hunter2 »)
+                // Without a separator, it has to look like data ("Tél 06…", "mot de passe hunter2")
                 first = labelWord + 1;
                 if (first >= words.Count || !LooksLikeData(words[first].Text, kind)) return (-1, -1);
             }
@@ -411,7 +411,7 @@ namespace Kadr
                 string t = words[k].Text;
                 if (t == "·" || t == "•" || t == "|" || t == "—" || t == "/" && kind != "identité") break;
                 if (kind == "téléphone" && last >= first && !Regex.IsMatch(t, @"^[\d+().\-]+$") && !DigitLike(t)) break;
-                if ((kind == "secret" || kind == "carte") && last >= first + 1) break; // un mot de passe tient en un ou deux mots
+                if ((kind == "secret" || kind == "carte") && last >= first + 1) break; // a password fits in one or two words
                 last = k;
             }
             return last >= first ? (first, last) : (-1, -1);
@@ -422,8 +422,8 @@ namespace Kadr
             (kind == "secret" && t.Length >= 6 && t.Any(char.IsLetter) && t.Any(c => !char.IsLetter(c)));
 
         /// <summary>
-        /// Repère « @ » : l'OCR coupe souvent une adresse (« compta @exemple. fr ») ; on réunit les morceaux
-        /// collés autour du « @ » et des points.
+        /// "@" marker: the OCR often splits an address ("compta @exemple. fr"); the pieces stuck
+        /// around the "@" and the dots are joined.
         /// </summary>
         static void EmailMarkers(List<OcrWord> words, Action<int, int, string> add)
         {
@@ -453,8 +453,8 @@ namespace Kadr
         static bool DigitLike(string w) => w.Length > 0 && w.All(c => char.IsDigit(c) || "IlO|o".IndexOf(c) >= 0);
 
         /// <summary>
-        /// Texte de la ligne où les confusions classiques de l'OCR sont corrigées dans les groupes de chiffres
-        /// (« Ill » → « 111 », « O » → « 0 »), caractère pour caractère : les positions restent les mêmes.
+        /// Line text with the usual OCR confusions fixed inside digit groups
+        /// ("Ill" → "111", "O" → "0"), character for character: positions stay the same.
         /// </summary>
         static string DigitView(List<OcrWord> words)
         {
@@ -500,7 +500,7 @@ namespace Kadr
             return BigInteger.Parse(sb.ToString()) % 97 == 1;
         }
 
-        /// <summary>N° de sécurité sociale : 13 chiffres (Corse : 2A/2B), clé = 97 − (nombre mod 97).</summary>
+        /// <summary>French social security number: 13 digits (Corsica: 2A/2B), key = 97 − (number mod 97).</summary>
         public static bool NirValid(string value)
         {
             string v = value.Replace(" ", "").ToUpperInvariant();
@@ -515,7 +515,7 @@ namespace Kadr
         // Masquage
         // =====================================================================
 
-        /// <summary>Pixellise ces zones de l'image (pavés plus grands que les lettres : le texte devient illisible).</summary>
+        /// <summary>Pixelates these areas of the image (blocks larger than the letters: the text becomes unreadable).</summary>
         public static BitmapSource Apply(BitmapSource img, IEnumerable<Rect> rects)
         {
             var list = rects.ToList();
@@ -574,8 +574,8 @@ namespace Kadr
         };
 
         /// <summary>
-        /// Pixels d'encre de l'image : une zone masquée est agrandie jusqu'aux bords réels du texte
-        /// (lettres qui dépassent de la boîte de l'OCR, jambages, accents), sans déborder sur le mot voisin.
+        /// Ink pixels of the image: a masked area grows to the real edges of the text
+        /// (letters sticking out of the OCR box, descenders, accents), without spilling onto the next word.
         /// </summary>
         sealed class InkMap
         {
@@ -599,7 +599,7 @@ namespace Kadr
                 int x0 = Math.Clamp((int)Math.Floor(r.Left), 0, _w - 1), x1 = Math.Clamp((int)Math.Ceiling(r.Right), 0, _w - 1);
                 int y0 = Math.Clamp((int)Math.Floor(r.Top), 0, _h - 1), y1 = Math.Clamp((int)Math.Ceiling(r.Bottom), 0, _h - 1);
                 if (x1 - x0 < 2 || y1 - y0 < 2) return r;
-                // Fond : couleur la plus fréquente sur le bord de la zone
+                // Background: most frequent color along the edge of the area
                 var counts = new Dictionary<int, int>();
                 void Count(int x, int y) { int c = Color(x, y); counts[c] = counts.TryGetValue(c, out int n) ? n + 1 : 1; }
                 for (int x = x0; x <= x1; x++) { Count(x, y0); Count(x, y1); }
@@ -610,14 +610,14 @@ namespace Kadr
                 bool RowHasInk(int y, int xa, int xb) { for (int x = xa; x <= xb; x++) if (Ink(x, y)) return true; return false; }
 
                 int lineH = y1 - y0;
-                // Verticalement : accents et jambages qui dépassent
+                // Vertically: accents and descenders that stick out
                 int maxV = (int)Math.Ceiling(lineH * 0.5);
                 for (int k = 0; k < maxV && y0 > 0 && RowHasInk(y0 - 1, x0, x1); k++) y0--;
                 for (int k = 0; k < maxV && y1 < _h - 1 && RowHasInk(y1 + 1, x0, x1); k++) y1++;
-                // Horizontalement : on suit seulement l'encre collée (lettre qui dépasse de la boîte de l'OCR),
-                // jamais au-delà d'une espace : le mot voisin reste lisible.
+                // Horizontally: only attached ink is followed (a letter sticking out of the OCR box),
+                // never beyond a space: the neighboring word stays readable.
                 int gapMax = Math.Max(1, (int)(lineH * 0.06)), maxH = lineH;
-                // l'encre d'un mot voisin lu par l'OCR n'est jamais suivie
+                // the ink of a neighboring word read by the OCR is never followed
                 var others = read?.Where(k => (k.Right < r.Left + 1 || k.Left > r.Right - 1) &&
                                               Math.Min(k.Bottom, r.Bottom) - Math.Max(k.Top, r.Top) >= Math.Min(k.Height, r.Height) * 0.4).ToList();
                 bool Neighbor(int x) => others != null && others.Any(k => x >= k.Left && x <= k.Right);
@@ -641,16 +641,16 @@ namespace Kadr
             }
 
             /// <summary>
-            /// L'OCR de Windows saute parfois un groupe de chiffres (« Tél. : 01 45 67 89 10 » lu « Tél. 45 67 89 10 »).
-            /// Un groupe de caractères collé à la valeur (à moins d'une espace) qu'aucun mot lu ne recouvre en fait
-            /// partie : la zone l'englobe. On s'arrête au premier mot lu, le libellé reste donc lisible.
+            /// The Windows OCR sometimes skips a digit group ("Tél. : 01 45 67 89 10" read as "Tél. 45 67 89 10").
+            /// A character group stuck to the value (less than a space away) that no word read covers is part
+            /// of it: the area includes it. It stops at the first word read, so the label stays readable.
             /// </summary>
             public Rect ExtendUnread(Rect r, IReadOnlyList<Rect> read)
             {
                 int x0 = Math.Clamp((int)Math.Floor(r.Left), 0, _w - 1), x1 = Math.Clamp((int)Math.Ceiling(r.Right), 0, _w - 1);
                 int y0 = Math.Clamp((int)Math.Floor(r.Top), 0, _h - 1), y1 = Math.Clamp((int)Math.Ceiling(r.Bottom), 0, _h - 1);
                 int lineH = y1 - y0;
-                if (x1 - x0 < 2 || lineH < 6 || lineH > 80) return r; // une seule ligne de texte
+                if (x1 - x0 < 2 || lineH < 6 || lineH > 80) return r; // a single line of text
                 var counts = new Dictionary<int, int>();
                 void Count(int x, int y) { int c = Color(x, y); counts[c] = counts.TryGetValue(c, out int n) ? n + 1 : 1; }
                 for (int x = x0; x <= x1; x++) { Count(x, y0); Count(x, y1); }
@@ -659,9 +659,9 @@ namespace Kadr
                 bool IsRead(int a, int b) => read.Any(k => k.Right >= a - 1 && k.Left <= b + 1 &&
                                                            Math.Min(k.Bottom, y1) - Math.Max(k.Top, y0) >= Math.Min(k.Height, lineH) * 0.4);
 
-                double textH = lineH / 1.4;                       // la zone a déjà sa marge
-                int wordGap = (int)Math.Ceiling(textH * 0.8);     // une espace entre deux mots, guère plus
-                int charGap = Math.Max(2, (int)(textH * 0.18));   // entre deux lettres d'un même mot
+                double textH = lineH / 1.4;                       // the area already has its margin
+                int wordGap = (int)Math.Ceiling(textH * 0.8);     // a space between two words, hardly more
+                int charGap = Math.Max(2, (int)(textH * 0.18));   // between two letters of the same word
                 int maxExtra = (int)(textH * 5);
 
                 int Grow(int from, int dir)

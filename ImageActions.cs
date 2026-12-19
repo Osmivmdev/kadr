@@ -12,7 +12,7 @@ namespace Kadr
 {
     public static class ImageActions
     {
-        /// <summary>Assemble la zone choisie et ses annotations en une image.</summary>
+        /// <summary>Combines the chosen area and its annotations into one image.</summary>
         public static BitmapSource Compose(CaptureResult cap, Int32Rect sel, IReadOnlyCollection<Annotation> annotations)
         {
             var crop = new CroppedBitmap(cap.Image, sel);
@@ -59,8 +59,8 @@ namespace Kadr
         }
 
         /// <summary>
-        /// Copie l'image : format PNG (transparence gardée, pour les applis récentes) et bitmap classique
-        /// (posé sur fond blanc si l'image a de la transparence, sinon elle deviendrait noire).
+        /// Copies the image: PNG format (transparency kept, for recent apps) and classic bitmap
+        /// (laid on white if the image has transparency, otherwise it would turn black).
         /// </summary>
         public static void CopyImage(BitmapSource img)
         {
@@ -72,7 +72,7 @@ namespace Kadr
 
         public static void CopyText(string text) => Retry(() => Clipboard.SetText(text));
 
-        /// <summary>Copie un fichier (vidéo, GIF) : il se colle dans l'Explorateur, Discord, Teams…</summary>
+        /// <summary>Copies a file (video, GIF): it pastes into File Explorer, Discord, Teams…</summary>
         public static void CopyFile(string path)
         {
             var list = new System.Collections.Specialized.StringCollection { path };
@@ -103,12 +103,13 @@ namespace Kadr
             return rtb;
         }
 
-        /// <summary>Enregistre sans boîte de dialogue (recettes) ; renvoie le chemin.</summary>
+        /// <summary>Saves without a dialog (recipes); returns the path.</summary>
         public static string SaveToFolder(BitmapSource img, string folder, DateTime time)
         {
             Directory.CreateDirectory(folder);
-            string path = UniquePath(folder, DefaultName(time), ".png");
+            string path = FileNames.Unique(folder, FileNames.For(MediaKind.Photo, time), ".png");
             Encode(img, path);
+            Stamp(path, time);
             return path;
         }
 
@@ -127,14 +128,18 @@ namespace Kadr
             }
         }
 
-        public static string DefaultName(DateTime t) => $"Kadr_{t:yyyy-MM-dd_HH-mm-ss}";
+        /// <summary>The file carries the capture time: the history finds it whatever name is chosen.</summary>
+        static void Stamp(string path, DateTime time)
+        {
+            try { File.SetCreationTime(path, time); File.SetLastWriteTime(path, time); } catch { }
+        }
 
         public static string SaveAs(BitmapSource img, DateTime time)
         {
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Enregistrer la capture",
-                FileName = DefaultName(time),
+                FileName = FileNames.For(MediaKind.Photo, time),
                 DefaultExt = ".png",
                 Filter = "Image PNG (*.png)|*.png|Image JPEG (*.jpg)|*.jpg",
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
@@ -144,16 +149,10 @@ namespace Kadr
             return dlg.FileName;
         }
 
-        static string UniquePath(string dir, string name, string ext)
-        {
-            string path = Path.Combine(dir, name + ext);
-            for (int i = 2; File.Exists(path); i++) path = Path.Combine(dir, $"{name}_{i}{ext}");
-            return path;
-        }
 
         public static event Action<string> HistoryChanged;
 
-        /// <summary>Range la capture dans l'historique, puis lit son texte (OCR local) pour la recherche.</summary>
+        /// <summary>Stores the capture in the history, then reads its text (local OCR) for search.</summary>
         public static Task SaveToHistoryAsync(BitmapSource img, DateTime time, string knownText = null)
         {
             return Task.Run(async () =>
@@ -161,8 +160,9 @@ namespace Kadr
                 try
                 {
                     Directory.CreateDirectory(Paths.HistoryDir);
-                    string path = UniquePath(Paths.HistoryDir, DefaultName(time), ".png");
+                    string path = FileNames.Unique(Paths.HistoryDir, FileNames.For(MediaKind.Photo, time), ".png");
                     Encode(img, path);
+                    Stamp(path, time);
                     string text = knownText ?? await Ocr.RecognizeAsync(img);
                     if (!string.IsNullOrWhiteSpace(text))
                     {

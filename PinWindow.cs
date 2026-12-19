@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    /// <summary>Capture épinglée : toujours au premier plan, déplaçable, zoomable.</summary>
+    /// <summary>Pinned capture: always on top, movable, zoomable.</summary>
     public sealed class PinWindow : Window
     {
         readonly BitmapSource _img;
@@ -47,7 +47,7 @@ namespace Kadr
             menu.Items.Add(new Separator());
             menu.Items.Add(MenuItem("Fermer", Close));
             ContextMenu = menu;
-            AllowsTransparency = true; // nécessaire pour l'opacité
+            AllowsTransparency = true; // needed for opacity
 
             SourceInitialized += (s, e) => Apply();
             MouseLeftButtonDown += (s, e) =>
@@ -57,7 +57,7 @@ namespace Kadr
                 var hwnd = new WindowInteropHelper(this).Handle;
                 if (Native.GetCursorPos(out _) && hwnd != IntPtr.Zero)
                 {
-                    // mémorise la nouvelle position en pixels physiques
+                    // remembers the new position in physical pixels
                     var source = PresentationSource.FromVisual(this);
                     double k = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
                     _x = (int)Math.Round(Left * k);

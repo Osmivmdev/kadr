@@ -10,12 +10,12 @@ using System.Windows.Shapes;
 namespace Kadr
 {
     /// <summary>
-    /// Panneau « verre dépoli » façon macOS posé sur l'écran figé : on floute la partie de la capture
-    /// qui se trouve dessous, puis on teinte. Comme l'image est figée, l'effet est exact et ne coûte qu'un flou GPU.
+    /// macOS-like "frosted glass" panel laid over the frozen screen: the part of the capture under it
+    /// is blurred, then tinted. Since the image is frozen, the effect is exact and costs a single GPU blur.
     /// </summary>
     public sealed class GlassPanel : Border
     {
-        const double Pad = 36; // marge floutée autour du panneau (évite les bords sombres du flou)
+        const double Pad = 36; // blurred margin around the panel (avoids the dark edges of the blur)
         readonly Grid _clip;
         readonly ImageBrush _brush;
         readonly Border _tint;
@@ -46,7 +46,7 @@ namespace Kadr
             MouseDown += (s, e) => e.Handled = true;
         }
 
-        /// <summary>Le panneau est à (x, y) en unités WPF ; la capture est en pixels physiques (échelle k).</summary>
+        /// <summary>The panel is at (x, y) in WPF units; the capture is in physical pixels (scale k).</summary>
         public void SetBackdropOrigin(double x, double y, Size size, double k)
         {
             _brush.Viewbox = new Rect((x - Pad) * k, (y - Pad) * k, (size.Width + 2 * Pad) * k, (size.Height + 2 * Pad) * k);

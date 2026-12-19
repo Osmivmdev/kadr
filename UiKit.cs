@@ -15,8 +15,8 @@ using System.Windows.Shell;
 namespace Kadr
 {
     /// <summary>
-    /// Fenêtre « style Mac » : feux tricolores en haut à gauche, fond Mica (Windows 11), coins arrondis,
-    /// couleurs du thème. Le contenu occupe toute la fenêtre ; les 44 premiers pixels servent à la déplacer.
+    /// "Mac-style" window: traffic lights at the top left, Mica background (Windows 11), rounded corners,
+    /// theme colors. The content fills the whole window; the first 44 pixels are used to drag it.
     /// </summary>
     public class MacWindow : Window
     {
@@ -80,12 +80,12 @@ namespace Kadr
             catch { }
         }
 
-        /// <summary>Pour l'autotest : un fond plein à la place de Mica (le rendu hors écran ne voit pas Mica).</summary>
+        /// <summary>For the self-test: a solid background instead of Mica (off-screen rendering cannot see Mica).</summary>
         public void UseSolidBackground() => SetResourceReference(BackgroundProperty, "KadrWindowSolid");
 
         /// <summary>
-        /// Pour l'autotest : le contenu d'une fenêtre dans un cadre identique à celui de l'écran
-        /// (coins arrondis, feux tricolores, fond plein), rendu hors écran.
+        /// For the self-test: the content of a window inside a frame identical to the on-screen one
+        /// (rounded corners, traffic lights, solid background), rendered off screen.
         /// </summary>
         internal static FrameworkElement PreviewFrame(Window w, double width, double height)
         {
@@ -120,7 +120,7 @@ namespace Kadr
         }
     }
 
-    /// <summary>Petits constructeurs d'interface « style Mac » (réglages, fenêtres secondaires).</summary>
+    /// <summary>Small "Mac-style" UI builders (settings, secondary windows).</summary>
     public static class Ui
     {
         public static T Res<T>(T el, DependencyProperty p, string key) where T : FrameworkElement
@@ -144,7 +144,7 @@ namespace Kadr
             return t;
         }
 
-        /// <summary>Petit titre de section au-dessus d'un groupe (comme dans les Réglages de macOS).</summary>
+        /// <summary>Small section title above a group (as in the macOS Settings).</summary>
         public static TextBlock Caption(string s)
         {
             var t = Text(s, 12.5, FontWeights.SemiBold, "KadrMuted");
@@ -160,7 +160,7 @@ namespace Kadr
             return t;
         }
 
-        /// <summary>Carte arrondie qui regroupe des lignes séparées par un filet.</summary>
+        /// <summary>Rounded card grouping rows separated by a hairline.</summary>
         public static Border Group(params UIElement[] rows) => Group((IEnumerable<UIElement>)rows);
 
         public static Border Group(IEnumerable<UIElement> rows)
@@ -184,7 +184,7 @@ namespace Kadr
             return card;
         }
 
-        /// <summary>Ligne : titre (et sous-titre) à gauche, réglage à droite.</summary>
+        /// <summary>Row: title (and subtitle) on the left, control on the right.</summary>
         public static Grid Row(string title, string subtitle, UIElement control, UIElement leading = null)
         {
             var g = new Grid { MinHeight = 44, Margin = new Thickness(14, 7, 12, 7) };
@@ -233,7 +233,7 @@ namespace Kadr
             return c;
         }
 
-        /// <summary>Contrôle segmenté (choix exclusif).</summary>
+        /// <summary>Segmented control (exclusive choice).</summary>
         public static Border Segmented(IList<string> labels, int selected, Action<int> changed)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -291,7 +291,7 @@ namespace Kadr
             return t;
         }
 
-        /// <summary>Pastille de couleur arrondie avec un pictogramme blanc (icônes des Réglages de macOS).</summary>
+        /// <summary>Rounded color tile with a white glyph (macOS Settings icons).</summary>
         public static Border IconTile(string data, Color color, double size = 22)
         {
             var top = Theme.Mix(color, Colors.White, 0.12);
@@ -329,7 +329,7 @@ namespace Kadr
             return b;
         }
 
-        /// <summary>Ombre douce des panneaux flottants.</summary>
+        /// <summary>Soft shadow of floating panels.</summary>
         public static DropShadowEffect Shadow(double blur = 24, double depth = 6, double opacity = 0.4) =>
             new DropShadowEffect { BlurRadius = blur, ShadowDepth = depth, Direction = 270, Opacity = opacity, Color = Colors.Black, RenderingBias = RenderingBias.Performance };
 
@@ -345,8 +345,8 @@ namespace Kadr
     }
 
     /// <summary>
-    /// Champ de saisie d'un raccourci : un clic, puis la combinaison voulue. Échap annule,
-    /// Retour arrière efface. Les raccourcis globaux de Kadr sont suspendus pendant la saisie.
+    /// Shortcut input field: one click, then the wanted combination. Esc cancels,
+    /// Backspace clears. Kadr's global shortcuts are suspended while typing.
     /// </summary>
     public sealed class HotkeyBox : Border
     {

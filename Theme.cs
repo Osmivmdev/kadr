@@ -9,15 +9,15 @@ using Microsoft.Win32;
 namespace Kadr
 {
     /// <summary>
-    /// Couleurs de l'interface : clair ou sombre (ou comme Windows), et couleur d'accent
-    /// (bleu Kadr, accent de Windows ou couleur libre). Les fenêtres utilisent les ressources
-    /// dynamiques « Kadr… » ; le dessin direct (overlay) lit les propriétés ci-dessous.
+    /// Interface colors: light or dark (or like Windows), and accent color
+    /// (Kadr blue, Windows accent or a free color). Windows use the dynamic
+    /// "Kadr…" resources; direct drawing (overlay) reads the properties below.
     /// </summary>
     public static class Theme
     {
         public static readonly Color KadrBlue = Color.FromRgb(0x3D, 0x7B, 0xFF);
 
-        /// <summary>Couleurs d'accent proposées (comme le réglage « Couleur d'accent » de macOS).</summary>
+        /// <summary>Offered accent colors (like the macOS "Accent color" setting).</summary>
         public static readonly (string Name, string Hex)[] AccentChoices =
         {
             ("Bleu Kadr", "#3D7BFF"), ("Violet", "#8E5CF7"), ("Rose", "#F2568C"), ("Rouge", "#F2484B"),
@@ -37,10 +37,10 @@ namespace Kadr
         public static SolidColorBrush Accent { get; private set; }
         public static SolidColorBrush AccentSoft { get; private set; }
         public static SolidColorBrush OnAccent { get; private set; }
-        /// <summary>Teinte des barres « verre dépoli » posées sur la capture.</summary>
+        /// <summary>Tint of the "frosted glass" bars laid over the capture.</summary>
         public static SolidColorBrush GlassTint { get; private set; }
         public static SolidColorBrush GlassBorder { get; private set; }
-        /// <summary>Fond des bulles dessinées sur l'overlay (taille, loupe, aide).</summary>
+        /// <summary>Background of the bubbles drawn on the overlay (size, magnifier, help).</summary>
         public static SolidColorBrush Panel { get; private set; }
         public static SolidColorBrush PanelBorder { get; private set; }
         public static SolidColorBrush Text { get; private set; }
@@ -55,7 +55,7 @@ namespace Kadr
 
         static Theme() => Build(true, KadrBlue);
 
-        // ------------------------------------------------------------------ application des réglages
+        // ------------------------------------------------------------------ applying the settings
 
         public static void Apply(AppSettings s)
         {
@@ -85,10 +85,10 @@ namespace Kadr
             catch { return true; }
         }
 
-        /// <summary>Couleur d'accent choisie dans Paramètres Windows > Personnalisation > Couleurs.</summary>
+        /// <summary>Accent color chosen in Windows Settings > Personalization > Colors.</summary>
         public static Color? WindowsAccent()
         {
-            // Windows note l'accent dans le registre (ABGR), le même que Paramètres > Personnalisation > Couleurs.
+            // Windows stores the accent in the registry (ABGR), the same as Settings > Personalization > Colors.
             try
             {
                 using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
@@ -131,7 +131,7 @@ namespace Kadr
             }
         }
 
-        /// <summary>Met à jour les ressources « Kadr… » de l'application (fenêtres, menus, styles).</summary>
+        /// <summary>Updates the application "Kadr…" resources (windows, menus, styles).</summary>
         static void PushResources()
         {
             var res = Application.Current?.Resources;
@@ -174,7 +174,7 @@ namespace Kadr
             res["KadrShadowOpacity"] = d ? 0.55 : 0.22;
         }
 
-        // ------------------------------------------------------------------ cadre des fenêtres (Windows 11)
+        // ------------------------------------------------------------------ window frame (Windows 11)
 
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
@@ -183,12 +183,12 @@ namespace Kadr
         const int GWL_STYLE = -16, WS_SYSMENU = 0x00080000;
         const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_BORDER_COLOR = 34, DWMWA_SYSTEMBACKDROP_TYPE = 38;
 
-        /// <summary>Mica (fond qui laisse deviner le bureau) disponible : Windows 11 22H2 ou plus récent.</summary>
+        /// <summary>Mica (background that lets the desktop show through) available: Windows 11 22H2 or later.</summary>
         public static bool BackdropSupported => Environment.OSVersion.Version.Build >= 22621;
 
         /// <summary>
-        /// Fenêtre « style Mac » : coins arrondis, bordure discrète, mode sombre du cadre, et matière Mica
-        /// (ou Acrylique pour les menus) sous les zones transparentes de la fenêtre.
+        /// "Mac-style" window: rounded corners, subtle border, dark frame mode, and Mica material
+        /// (or Acrylic for menus) under the transparent parts of the window.
         /// </summary>
         public static void StyleWindow(Window w, bool acrylic = false)
         {
@@ -201,7 +201,7 @@ namespace Kadr
                 DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4);
                 int border = IsDark ? 0x003A3A3C : 0x00D2D2D7; // COLORREF (BGR)
                 DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref border, 4);
-                // Sans menu système, Windows ne dessine plus ses boutons –, □, × par-dessus nos feux tricolores.
+                // Without a system menu, Windows no longer draws its –, □, × buttons over our traffic lights.
                 int style = GetWindowLong(hwnd, GWL_STYLE);
                 if ((style & WS_SYSMENU) != 0)
                 {
@@ -244,7 +244,7 @@ namespace Kadr
 
         public static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
-        /// <summary>Teinte en degrés (0-360), saturation et valeur entre 0 et 1.</summary>
+        /// <summary>Hue in degrees (0-360), saturation and value between 0 and 1.</summary>
         public static Color FromHsv(double h, double s, double v)
         {
             h = ((h % 360) + 360) % 360;

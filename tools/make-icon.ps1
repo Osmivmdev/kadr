@@ -1,4 +1,4 @@
-# Generates kadr.ico (16 to 256 px) : blue viewfinder with a white dot.
+# Generates kadr.ico (16 to 256 px): blue viewfinder with a white dot.
 # Every size sits on a dark rounded tile, readable on light and dark backgrounds.
 param([string]$Out = (Join-Path $PSScriptRoot '..\kadr.ico'))
 

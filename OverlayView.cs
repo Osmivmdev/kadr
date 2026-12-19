@@ -19,8 +19,8 @@ namespace Kadr
     enum DragKind { None, NewSelection, Move, Resize, Draw, MoveAnnotation }
 
     /// <summary>
-    /// L'écran figé : sélection de zone, annotation sur place et barres d'outils accrochées à la zone.
-    /// Les zones, annotations et curseurs sont en pixels physiques ; l'interface est en unités WPF (DIP).
+    /// The frozen screen: area selection, in-place annotation and toolbars attached to the area.
+    /// Areas, annotations and cursors are in physical pixels; the UI is in WPF units (DIP).
     /// </summary>
     public sealed class OverlayView : Grid
     {
@@ -39,17 +39,17 @@ namespace Kadr
         public readonly List<Annotation> Annotations = new List<Annotation>();
         readonly Stack<Edit> _undo = new Stack<Edit>(), _redo = new Stack<Edit>();
         internal Annotation Current;
-        /// <summary>Élément choisi (le dernier déplacé) : Suppr le retire.</summary>
+        /// <summary>Selected element (the last one moved): Delete removes it.</summary>
         public Annotation SelectedAnnotation { get; private set; }
-        /// <summary>Élément sous la souris (on peut le déplacer en le faisant glisser).</summary>
+        /// <summary>Element under the mouse (it can be moved by dragging it).</summary>
         internal Annotation HoverAnnotation { get; private set; }
         Vector _moveTotal;
-        /// <summary>Ce que déplace le glisser en cours (tout l'élément, ou la bulle seule d'une loupe).</summary>
+        /// <summary>What the current drag moves (the whole element, or only a loupe's bubble).</summary>
         Action<Vector> _mover;
         Point _lastPx;
         ToolKind _toolBeforePicker = ToolKind.Arrow;
 
-        /// <summary>Une modification annulable (Ctrl+Z) : ajout, déplacement ou suppression d'un élément.</summary>
+        /// <summary>An undoable change (Ctrl+Z): adding, moving or deleting an element.</summary>
         sealed class Edit { public Action Undo, Redo; }
 
         DragKind _drag;
@@ -69,19 +69,19 @@ namespace Kadr
         readonly GlassPanel _toolBar, _actionBar, _palette, _recipeMenu, _startBar;
         public CaptureMode Mode { get; private set; }
         public bool AutoWindows => _settings.AutoDetectWindows;
-        /// <summary>Trait autour de la zone (option) : sans lui, seules les poignées la marquent.</summary>
+        /// <summary>Border around the area (option): without it, only the handles mark it.</summary>
         public bool ShowBorder => _settings.ShowSelectionBorder;
         readonly Dictionary<CaptureMode, Button> _modeButtons = new Dictionary<CaptureMode, Button>();
         Button _autoWinButton;
         Int32Rect _startMonitor;
-        // Palette : roue des couleurs (teinte, saturation), luminosité, code hexadécimal
+        // Palette: color wheel (hue, saturation), brightness, hex code
         Ellipse _wheelMarker;
         Border _valueBar, _valueMarker;
         TextBox _hexBox;
         WrapPanel _recentRow;
         double _hue, _sat, _val = 1;
         bool _syncingHex;
-        /// <summary>Recette lancée dès que la zone est tracée (mode Recipe), ou choisie dans le menu.</summary>
+        /// <summary>Recipe run as soon as the area is drawn (Recipe mode), or picked from the menu.</summary>
         public Recipe PendingRecipe { get; private set; }
         public bool Redacting { get; private set; }
         readonly Dictionary<ToolKind, Button> _toolButtons = new Dictionary<ToolKind, Button>();
@@ -91,7 +91,7 @@ namespace Kadr
 
         public event Action<OverlayAction> ActionRequested;
 
-        /// <summary>Le mode demande une action dès que la zone est tracée (défilement, vidéo, GIF, recette).</summary>
+        /// <summary>The mode asks for an action as soon as the area is drawn (scroll, video, GIF, recipe).</summary>
         public bool InstantMode => Mode == CaptureMode.Scroll || Mode == CaptureMode.Video || Mode == CaptureMode.Gif || Mode == CaptureMode.Recipe;
 
         public bool IsDragging => _drag != DragKind.None;
@@ -175,7 +175,7 @@ namespace Kadr
             UpdateStartBar();
         }
 
-        // ------------------------------------------------------------------ échelle et repères
+        // ------------------------------------------------------------------ scale and markers
 
         public void SetScale(double scale)
         {
@@ -223,11 +223,11 @@ namespace Kadr
 
         Int32Rect? FindWindow(Point px)
         {
-            if (!_settings.AutoDetectWindows) return null; // sélection automatique désactivée
+            if (!_settings.AutoDetectWindows) return null; // automatic selection off
             foreach (var w in Cap.Windows)
             {
                 if (px.X < w.X || px.X >= w.X + w.Width || px.Y < w.Y || px.Y >= w.Y + w.Height) continue;
-                if (w.Width >= Cap.Width && w.Height >= Cap.Height) break; // le bureau : on préfère l'écran
+                if (w.Width >= Cap.Width && w.Height >= Cap.Height) break; // the desktop: prefer the monitor
                 return w;
             }
             return Cap.MonitorAt(px);
@@ -267,7 +267,7 @@ namespace Kadr
                 var hit = HitAnnotation(px);
                 if (hit != null)
                 {
-                    // Glisser un élément déjà posé le déplace, quel que soit l'outil choisi.
+                    // Dragging an element already placed moves it, whatever the chosen tool.
                     SelectedAnnotation = hit;
                     _mover = hit.MoverAt(px, 6 * Scale);
                     _lastPx = px;
@@ -289,18 +289,18 @@ namespace Kadr
             _chrome.InvalidateVisual();
         }
 
-        /// <summary>L'élément posé le plus haut sous ce point, dans la zone.</summary>
+        /// <summary>The topmost placed element under this point, inside the area.</summary>
         Annotation HitAnnotation(Point px)
         {
             if (Selection is not Rect sel || !sel.Contains(px)) return null;
             double tol = 6 * Scale;
-            // Du dessus vers le dessous : les loupes d'abord, le projecteur et les flous en dernier.
+            // From top to bottom: loupes first, the spotlight and blurs last.
             foreach (var a in AnnotationRenderer.InOrder(Annotations).Reverse())
                 if (a.HitTest(px, tol)) return a;
             return null;
         }
 
-        /// <summary>Pipette : la couleur du pixel cliqué devient la couleur courante.</summary>
+        /// <summary>Eyedropper: the color of the clicked pixel becomes the current color.</summary>
         void PickColor(Point px)
         {
             var c = Cap.GetPixel((int)px.X, (int)px.Y);
@@ -391,7 +391,7 @@ namespace Kadr
                     if (Selection == null)
                     {
                         Hover = FindWindow(px);
-                        if (!Cap.MonitorAt(px).Equals(_startMonitor)) UpdateStartBar(); // la barre suit l'écran de la souris
+                        if (!Cap.MonitorAt(px).Equals(_startMonitor)) UpdateStartBar(); // the bar follows the monitor of the mouse
                     }
                     else
                     {
@@ -494,7 +494,7 @@ namespace Kadr
             if (_surface.Cursor != c) _surface.Cursor = c;
         }
 
-        // ------------------------------------------------------------------ géométrie de la zone
+        // ------------------------------------------------------------------ area geometry
 
         Rect ClipRect(Rect r)
         {
@@ -547,10 +547,15 @@ namespace Kadr
 
         public void HandleKey(KeyEventArgs e)
         {
-            if (_textBox != null) return;
-            if (Keyboard.FocusedElement is TextBox) return; // code hexadécimal en cours de saisie
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            var mods = Keyboard.Modifiers;
+            if (HandleKey(key, Keyboard.Modifiers)) e.Handled = true;
+        }
+
+        /// <summary>A key of the capture screen, with its modifiers; true if it was used.</summary>
+        internal bool HandleKey(Key key, ModifierKeys mods)
+        {
+            if (_textBox != null) return false;
+            if (Keyboard.FocusedElement is TextBox) return false; // hex code being typed
             bool ctrl = (mods & ModifierKeys.Control) != 0, shift = (mods & ModifierKeys.Shift) != 0;
             bool handled = true;
 
@@ -633,7 +638,7 @@ namespace Kadr
                     else handled = false;
                     break;
             }
-            if (handled) e.Handled = true;
+            return handled;
         }
 
         static ToolKind? ToolForKey(Key key) => key switch
@@ -703,7 +708,7 @@ namespace Kadr
             Request(OverlayAction.Recipe);
         }
 
-        /// <summary>Masque tout de suite les infos sensibles de la zone (pixellisation annulable avec Ctrl+Z).</summary>
+        /// <summary>Masks the sensitive info of the area right away (pixelation, undoable with Ctrl+Z).</summary>
         public async void RedactNow()
         {
             if (Redacting || Selection is not Rect) return;
@@ -726,7 +731,7 @@ namespace Kadr
             finally { Redacting = false; }
         }
 
-        /// <summary>Pour l'autotest : masque et attend la fin.</summary>
+        /// <summary>For the self-test: masks and waits for the end.</summary>
         internal async System.Threading.Tasks.Task<int> TestRedactAsync()
         {
             int before = Annotations.Count;
@@ -840,7 +845,7 @@ namespace Kadr
             UpdateCursor(Mouse.GetPosition(_surface));
         }
 
-        /// <param name="remember">Couleur libre (roue, code, pipette) : gardée dans les couleurs récentes.</param>
+        /// <param name="remember">Free color (wheel, code, eyedropper): kept among the recent colors.</param>
         void SetColor(Color c, bool remember = false, bool switchTool = true)
         {
             CurrentColor = c;
@@ -873,7 +878,7 @@ namespace Kadr
             if (_redoButton != null) _redoButton.IsEnabled = _redo.Count > 0;
         }
 
-        // ------------------------------------------------------------------ barres d'outils (verre dépoli)
+        // ------------------------------------------------------------------ toolbars (frosted glass)
 
         static Style FindStyle(string key) => (Style)Application.Current.FindResource(key);
 
@@ -1030,7 +1035,7 @@ namespace Kadr
             stack.Children.Add(_recentRow);
             stack.Children.Add(Divider(false));
 
-            // Roue : la teinte tourne, la saturation va du centre (blanc) au bord
+            // Wheel: the hue turns, the saturation goes from the center (white) to the edge
             var wheel = new Grid { Width = WheelSize, Height = WheelSize, Margin = new Thickness(0, 4, 0, 6), HorizontalAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent, Cursor = Cursors.Hand };
             wheel.Children.Add(new Image { Source = WheelBitmap(), Width = WheelSize, Height = WheelSize });
             _wheelMarker = new Ellipse { Width = 14, Height = 14, Stroke = Brushes.White, StrokeThickness = 2.5, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Effect = Ui.Shadow(4, 0.5, 0.6) };
@@ -1048,7 +1053,7 @@ namespace Kadr
             wheel.MouseLeftButtonUp += (s, e) => { if (wheel.IsMouseCaptured) { wheel.ReleaseMouseCapture(); SetColor(CurrentColor, remember: true); RefreshRecent(); } };
             stack.Children.Add(wheel);
 
-            // Luminosité
+            // Brightness
             var value = new Grid { Height = 16, Margin = new Thickness(6, 0, 6, 8), Cursor = Cursors.Hand, Background = Brushes.Transparent };
             _valueBar = new Border { CornerRadius = new CornerRadius(6), Height = 12, BorderThickness = new Thickness(1), BorderBrush = Theme.GlassBorder };
             _valueMarker = new Border { Width = 8, Height = 16, CornerRadius = new CornerRadius(4), Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false };
@@ -1064,7 +1069,7 @@ namespace Kadr
             value.MouseLeftButtonUp += (s, e) => { if (value.IsMouseCaptured) { value.ReleaseMouseCapture(); SetColor(CurrentColor, remember: true); RefreshRecent(); } };
             stack.Children.Add(value);
 
-            // Code hexadécimal et pipette
+            // Hex code and eyedropper
             var row = new DockPanel { Margin = new Thickness(2, 0, 2, 2) };
             var pick = IconButton(Icons.Make(Icons.Picker), "Pipette : prendre une couleur sur la capture (I)");
             pick.Width = pick.Height = 30;
@@ -1114,7 +1119,7 @@ namespace Kadr
                 if (Theme.TryParseHex(hex, out var c)) _recentRow.Children.Add(Swatch(c, true));
         }
 
-        /// <summary>Met la roue, la luminosité et le code au diapason de la couleur courante.</summary>
+        /// <summary>Syncs the wheel, the brightness and the code with the current color.</summary>
         void SyncPicker()
         {
             if (_wheelMarker == null) return;
@@ -1157,7 +1162,7 @@ namespace Kadr
             return _wheelBitmap = bmp;
         }
 
-        // ------------------------------------------------------------------ barre avant la capture (comme Cmd+Maj+5 sur Mac)
+        // ------------------------------------------------------------------ bar before the capture (like Cmd+Shift+5 on a Mac)
 
         GlassPanel BuildStartBar()
         {
@@ -1198,7 +1203,7 @@ namespace Kadr
             return panel;
         }
 
-        /// <summary>Visible tant qu'aucune zone n'est tracée, en bas de l'écran où se trouve la souris.</summary>
+        /// <summary>Visible as long as no area is drawn, at the bottom of the monitor holding the mouse.</summary>
         void UpdateStartBar()
         {
             if (_startBar == null) return;
@@ -1305,7 +1310,7 @@ namespace Kadr
             {
                 _palette.Measure(inf);
                 var ps = _palette.DesiredSize;
-                // aligné sur le bas de la barre d'outils : ne recouvre jamais la barre d'actions
+                // aligned with the bottom of the toolbar: never covers the action bar
                 double py = Math.Clamp(ty + tb.Height - ps.Height, mon.Top + pad, Math.Max(mon.Top + pad, mon.Bottom - pad - ps.Height));
                 double px = tx > L ? tx + tb.Width + gap : tx - gap - ps.Width;
                 if (px + ps.Width > mon.Right - pad || px < mon.Left + pad) px = tx - gap - ps.Width;
@@ -1315,7 +1320,7 @@ namespace Kadr
             {
                 _recipeMenu.Measure(inf);
                 var rs = _recipeMenu.DesiredSize;
-                // au-dessus (ou au-dessous) de la barre d'actions, aligné à droite
+                // above (or below) the action bar, right-aligned
                 double rx = Math.Clamp(ax + ab.Width - rs.Width, mon.Left + pad, Math.Max(mon.Left + pad, mon.Right - pad - rs.Width));
                 double ry = ay > B ? ay + ab.Height + 6 : ay - 6 - rs.Height;
                 if (ry + rs.Height > mon.Bottom - pad) ry = ay - 6 - rs.Height;
@@ -1324,7 +1329,7 @@ namespace Kadr
             }
         }
 
-        // ------------------------------------------------------------------ points d'entrée pour l'autotest
+        // ------------------------------------------------------------------ self-test entry points
 
         internal void TestMoveAnnotation(Annotation a, Vector d)
         {
@@ -1336,7 +1341,14 @@ namespace Kadr
 
         internal Annotation TestHit(Point px) => HitAnnotation(px);
 
-        /// <summary>Comme un glisser à la souris : saisit l'élément en px et le déplace de d (annulable).</summary>
+        /// <summary>Toolbar (true) or action bar (false), in WPF units.</summary>
+        internal Rect TestBarRect(bool tools)
+        {
+            var bar = tools ? _toolBar : _actionBar;
+            return new Rect(Canvas.GetLeft(bar), Canvas.GetTop(bar), bar.ActualWidth, bar.ActualHeight);
+        }
+
+        /// <summary>Like a mouse drag: grabs the element at px and moves it by d (undoable).</summary>
         internal bool TestDrag(Point px, Vector d)
         {
             var a = HitAnnotation(px);
@@ -1349,7 +1361,7 @@ namespace Kadr
             return true;
         }
 
-        /// <summary>Comme un tracé à la souris avec l'outil choisi, de a à b.</summary>
+        /// <summary>Like a mouse stroke with the chosen tool, from a to b.</summary>
         internal void TestDraw(ToolKind tool, Point a, Point b)
         {
             SetTool(tool);
@@ -1380,7 +1392,7 @@ namespace Kadr
         internal Rect TestTextBoxRect => _textBox == null ? Rect.Empty : new Rect(Canvas.GetLeft(_textBox), Canvas.GetTop(_textBox), _textBox.ActualWidth, _textBox.ActualHeight);
     }
 
-    /// <summary>Dessine les annotations (dans la zone choisie).</summary>
+    /// <summary>Draws the annotations (inside the chosen area).</summary>
     sealed class AnnotationLayer : FrameworkElement
     {
         readonly OverlayView _v;
@@ -1400,7 +1412,7 @@ namespace Kadr
             if (_v.Selection is Rect s) dc.PushClip(new RectangleGeometry(s));
             AnnotationRenderer.RenderAll(dc, _v.Annotations, _v.Current);
             if (clip) dc.Pop();
-            // Contour pointillé de l'élément survolé ou choisi : on voit ce qu'on va déplacer
+            // Dashed outline of the hovered or selected element: shows what is about to move
             var mark = _v.HoverAnnotation ?? _v.SelectedAnnotation;
             if (mark != null && _v.Annotations.Contains(mark))
             {

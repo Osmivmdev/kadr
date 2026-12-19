@@ -4,7 +4,7 @@
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <!-- Couleurs : valeurs du thème sombre, remplacées au démarrage par Theme.Apply (clair/sombre, accent). -->
+        <!-- Colors: dark theme values, replaced at startup by Theme.Apply (light/dark, accent). -->
         <SolidColorBrush x:Key="KadrAccent" Color="#3D7BFF"/>
         <SolidColorBrush x:Key="KadrAccentHover" Color="#5A8FFF"/>
         <SolidColorBrush x:Key="KadrAccentPressed" Color="#3265D1"/>
@@ -43,7 +43,7 @@
 
         <!-- ================================================================ overlay -->
 
-        <!-- Bouton carré à icône (outils de l'overlay) -->
+        <!-- Square icon button (overlay tools) -->
         <Style x:Key="KadrIconButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -78,7 +78,7 @@
             </Setter>
         </Style>
 
-        <!-- Bouton d'action avec texte (overlay) -->
+        <!-- Action button with text (overlay) -->
         <Style x:Key="KadrActionButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -122,9 +122,9 @@
             </Setter>
         </Style>
 
-        <!-- ================================================================ fenêtres « style Mac » -->
+        <!-- ================================================================ Mac-style windows -->
 
-        <!-- Boutons feux tricolores (fermer, réduire, agrandir) -->
+        <!-- Traffic light buttons (close, minimize, maximize) -->
         <Style x:Key="TrafficLight" TargetType="Button">
             <Setter Property="Width" Value="12"/>
             <Setter Property="Height" Value="12"/>
@@ -236,7 +236,7 @@
             </Setter>
         </Style>
 
-        <!-- Interrupteur (comme les réglages de macOS) -->
+        <!-- Toggle switch (like the macOS settings) -->
         <Style x:Key="MacSwitch" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Focusable" Value="True"/>
@@ -285,7 +285,7 @@
             </Setter>
         </Style>
 
-        <!-- Case à cocher avec libellé -->
+        <!-- Check box with label -->
         <Style x:Key="MacCheck" TargetType="CheckBox">
             <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
             <Setter Property="FontFamily" Value="{DynamicResource KadrFont}"/>
@@ -317,7 +317,7 @@
             </Setter>
         </Style>
 
-        <!-- Segment d'un contrôle segmenté -->
+        <!-- Segment of a segmented control -->
         <Style x:Key="MacSegment" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
             <Setter Property="FontFamily" Value="{DynamicResource KadrFont}"/>
@@ -416,7 +416,7 @@
             </Setter>
         </Style>
 
-        <!-- Menu déroulant -->
+        <!-- Drop-down list -->
         <Style x:Key="MacComboItem" TargetType="ComboBoxItem">
             <Setter Property="Foreground" Value="{DynamicResource KadrText}"/>
             <Setter Property="Padding" Value="10,5"/>
@@ -488,7 +488,7 @@
             </Setter>
         </Style>
 
-        <!-- Barres de défilement fines -->
+        <!-- Thin scroll bars -->
         <Style TargetType="ScrollBar">
             <Setter Property="Width" Value="10"/>
             <Setter Property="MinWidth" Value="10"/>
@@ -615,7 +615,7 @@
             </Setter>
         </Style>
 
-        <!-- Bouton plat des fenêtres (historique, résultat) -->
+        <!-- Flat window button (history, result) -->
         <Style x:Key="KadrWindowButton" TargetType="Button" BasedOn="{StaticResource MacButton}"/>
     </Application.Resources>
 </Application>

@@ -11,22 +11,22 @@ using Microsoft.Win32;
 namespace KadrSetup
 {
     /// <summary>
-    /// .NET Desktop Runtime de Microsoft : Kadr s'en sert au lieu d'embarquer son propre .NET (installateur de
-    /// quelques Mo au lieu de 72). S'il manque, l'installateur le télécharge chez Microsoft, vérifie la signature
-    /// de Microsoft, puis l'installe. Kadr lui-même ne se connecte jamais à Internet.
+    /// Microsoft .NET Desktop Runtime: Kadr uses it instead of shipping its own .NET (an installer of
+    /// a few MB instead of 72). When it is missing, the installer downloads it from Microsoft, verifies
+    /// Microsoft's signature, then installs it. Kadr itself only connects to the Internet to check for updates.
     /// </summary>
     public static class Runtime
     {
         public const int Major = 10;
         public const string Name = ".NET 10 Desktop Runtime";
-        /// <summary>Lien officiel de Microsoft vers la dernière version 10.0.x (x64).</summary>
+        /// <summary>Official Microsoft link to the latest 10.0.x version (x64).</summary>
         public const string DownloadUrl = "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe";
         public const long ApproxSize = 60L << 20;
 
-        /// <summary>Pour l'autotest : force la réponse de IsInstalled.</summary>
+        /// <summary>For the self-test: forces the answer of IsInstalled.</summary>
         internal static bool? Override;
 
-        /// <summary>Version installée de Microsoft.WindowsDesktop.App (10 ou plus récente), ou null.</summary>
+        /// <summary>Installed version of Microsoft.WindowsDesktop.App (10 or newer), or null.</summary>
         public static string InstalledVersion()
         {
             if (Override == false) return null;
@@ -38,7 +38,7 @@ namespace KadrSetup
             }
             try
             {
-                // Emplacement noté par l'installation de .NET (x64)
+                // Location recorded by the .NET installation (x64)
                 using (var k = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)
                            .OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App"))
                     if (k != null) foreach (var v in k.GetValueNames()) Consider(v);
@@ -68,7 +68,7 @@ namespace KadrSetup
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
         }
 
-        /// <summary>Télécharge l'installateur de Microsoft ; renvoie son chemin.</summary>
+        /// <summary>Downloads the Microsoft installer; returns its path.</summary>
         public static string Download(Action<long, long> progress, CancellationToken cancel)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -99,7 +99,7 @@ namespace KadrSetup
             return path;
         }
 
-        /// <summary>Le fichier porte une signature Authenticode valide, et c'est celle de Microsoft.</summary>
+        /// <summary>The file has a valid Authenticode signature, and it is Microsoft's.</summary>
         public static bool IsSignedByMicrosoft(string path)
         {
             try
@@ -111,7 +111,7 @@ namespace KadrSetup
             catch { return false; }
         }
 
-        /// <summary>Installe le runtime (Windows demande les droits administrateur). Renvoie le code de sortie.</summary>
+        /// <summary>Installs the runtime (Windows asks for administrator rights). Returns the exit code.</summary>
         public static int Install(string installer, bool quiet)
         {
             var psi = new ProcessStartInfo(installer, "/install /quiet /norestart") { UseShellExecute = true, Verb = "runas" };
@@ -123,7 +123,7 @@ namespace KadrSetup
             }
         }
 
-        /// <summary>0 : installé ; 3010 : installé, redémarrage conseillé ; 1638 : déjà présent.</summary>
+        /// <summary>0: installed; 3010: installed, restart advised; 1638: already present.</summary>
         public static bool Succeeded(int code) => code == 0 || code == 3010 || code == 1638 || code == 1641;
     }
 }

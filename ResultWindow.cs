@@ -7,7 +7,7 @@ using System.Windows.Media.Imaging;
 
 namespace Kadr
 {
-    /// <summary>Résultat d'une capture avec défilement : aperçu et actions (les enregistrements ont leur montage).</summary>
+    /// <summary>Result of a scrolling capture: preview and actions (recordings have their own editor).</summary>
     public sealed class ResultWindow : MacWindow
     {
         readonly BitmapSource _image;
@@ -39,10 +39,10 @@ namespace Kadr
             {
                 var img = new Image { Source = image, Stretch = Stretch.Uniform, Margin = new Thickness(16) };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                // Image très haute : on l'affiche à la largeur de la fenêtre et on fait défiler.
+                // Very tall image: shown at the window width and scrolled.
                 if (image.PixelHeight > image.PixelWidth * 2.2)
                 {
-                    // à la largeur de la fenêtre, sans jamais agrandir (l'image resterait floue)
+                    // at the window width, never enlarged (the image would stay blurry)
                     img.Stretch = Stretch.Uniform;
                     img.VerticalAlignment = VerticalAlignment.Top;
                     img.HorizontalAlignment = HorizontalAlignment.Center;
@@ -90,7 +90,7 @@ namespace Kadr
             w.Activate();
         }
 
-        /// <summary>Pour l'autotest : la fenêtre sans l'afficher.</summary>
+        /// <summary>For the self-test: the window without showing it.</summary>
         internal static FrameworkElement Preview(BitmapSource img, string title, string detail, out MacWindow window)
         {
             var w = new ResultWindow(img, title, detail);

@@ -6,8 +6,8 @@ using System.Windows.Media;
 namespace Kadr
 {
     /// <summary>
-    /// Tout ce qui entoure la zone : assombrissement, cadre, poignées, taille, réticule, loupe et aide.
-    /// Les couleurs suivent le thème (clair/sombre, accent) au moment où l'écran de capture s'ouvre.
+    /// Everything around the area: dimming, frame, handles, size, crosshair, magnifier and help.
+    /// Colors follow the theme (light/dark, accent) at the moment the capture screen opens.
     /// </summary>
     sealed class ChromeLayer : FrameworkElement
     {
@@ -52,7 +52,7 @@ namespace Kadr
             var v = _v;
             double k = v.Scale, W = v.Cap.Width, H = v.Cap.Height;
 
-            // En pixels physiques : assombrissement, cadre et réticule nets au pixel près.
+            // In physical pixels: dimming, frame and crosshair sharp to the pixel.
             dc.PushTransform(new ScaleTransform(1 / k, 1 / k));
             if (v.Selection is Rect sel && sel.Width > 0 && sel.Height > 0)
             {
@@ -80,7 +80,7 @@ namespace Kadr
             }
             dc.Pop();
 
-            // En unités d'interface : poignées, étiquettes, loupe.
+            // In UI units: handles, labels, magnifier.
             if (v.Selection is Rect s && s.Width > 0)
             {
                 if (v.IsEditing)
@@ -133,8 +133,8 @@ namespace Kadr
         {
             var v = _v;
             double k = v.Scale;
-            const int n = 15;      // pixels affichés par côté
-            const double cell = 8; // taille d'un pixel agrandi
+            const int n = 15;      // pixels shown per side
+            const double cell = 8; // size of one magnified pixel
             double box = n * cell;
             const double infoH = 50;
             int cx = (int)Math.Floor(v.CursorPx.X), cy = (int)Math.Floor(v.CursorPx.Y);
@@ -200,7 +200,7 @@ namespace Kadr
             var cursor = new Point(_v.CursorPx.X / _v.Scale, _v.CursorPx.Y / _v.Scale);
             var zone = r;
             zone.Inflate(40, 60);
-            if (zone.Contains(cursor)) r.Y = mon.Bottom - h - 130; // au-dessus de la barre du bas
+            if (zone.Contains(cursor)) r.Y = mon.Bottom - h - 130; // above the bottom bar
             dc.DrawRoundedRectangle(_panelBg, _panelPen, r, h / 2, h / 2);
             dc.DrawText(ft, new Point(r.X + 18, r.Y + 9));
         }
@@ -211,7 +211,7 @@ namespace Kadr
             var ft = Text(message, 14, Theme.OnAccent);
             double w = ft.Width + 40, h = ft.Height + 22;
             var r = new Rect(mon.Left + (mon.Width - w) / 2, mon.Top + mon.Height * 0.42, w, h);
-            // Avec une zone : au centre de la zone, loin des barres d'outils qui la bordent
+            // With an area: at its center, away from the toolbars along its edges
             if (_v.Selection is Rect s && s.Width > 0)
             {
                 double k = _v.Scale;

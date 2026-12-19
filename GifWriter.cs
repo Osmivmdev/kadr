@@ -6,8 +6,8 @@ using System.Linq;
 namespace Kadr
 {
     /// <summary>
-    /// Encodeur GIF animé maison : palette exacte quand l'image a peu de couleurs (cas des interfaces),
-    /// coupe médiane sinon, et seule la partie qui a changé est réécrite à chaque image (le reste est transparent).
+    /// In-house animated GIF encoder: exact palette when the frame has few colors (typical of user interfaces),
+    /// median cut otherwise, and only the part that changed is written for each frame (the rest is transparent).
     /// </summary>
     public sealed class GifWriter : IDisposable
     {
@@ -36,7 +36,7 @@ namespace Kadr
             w.Write(new[] { (byte)'G', (byte)'I', (byte)'F', (byte)'8', (byte)'9', (byte)'a' });
             w.Write((ushort)width);
             w.Write((ushort)height);
-            w.Write((byte)0x70); // pas de palette globale, résolution 8 bits
+            w.Write((byte)0x70); // no global color table, 8-bit resolution
             w.Write((byte)0);
             w.Write((byte)0);
             // Boucle infinie (extension NETSCAPE2.0)
@@ -46,18 +46,18 @@ namespace Kadr
             w.Flush();
         }
 
-        /// <summary>Ajoute une image BGRA (de haut en bas) affichée à partir de timeMs.</summary>
+        /// <summary>Adds a BGRA frame (top-down) shown from timeMs.</summary>
         public void AddFrame(byte[] bgra, long timeMs)
         {
             int x0 = 0, y0 = 0, x1 = _w - 1, y1 = _h - 1;
             if (_prev != null)
             {
-                if (!ChangedBounds(bgra, out x0, out y0, out x1, out y1)) return; // rien n'a bougé : l'image précédente dure plus longtemps
+                if (!ChangedBounds(bgra, out x0, out y0, out x1, out y1)) return; // nothing moved: the previous frame lasts longer
             }
             int rw = x1 - x0 + 1, rh = y1 - y0 + 1;
             var frame = new Pending { Time = timeMs, X = x0, Y = y0, W = rw, H = rh };
 
-            // Pixels de la zone, et ceux qui n'ont pas changé (rendus transparents)
+            // Pixels of the area, and those that did not change (made transparent)
             var colors = new int[rw * rh];
             var keep = _prev != null ? new bool[rw * rh] : null;
             for (int y = 0; y < rh; y++)
@@ -153,17 +153,17 @@ namespace Kadr
 
         void Write(Pending p, long nextTime)
         {
-            // Délais en centièmes de seconde, arrondis de façon cumulée : la durée totale ne dérive pas
-            // (66 ms par image donnent 70, 60, 70… et non 70 à chaque fois).
+            // Delays in hundredths of a second, rounded cumulatively: the total duration does not drift
+            // (66 ms per frame gives 70, 60, 70… and not 70 every time).
             int delay = (int)Math.Max(2, Math.Round(nextTime / 10.0) - Math.Round(p.Time / 10.0));
             var w = new BinaryWriter(_out);
-            // Extension de contrôle : ne pas effacer (1), délai, transparence
+            // Graphic control extension: do not dispose (1), delay, transparency
             w.Write(new byte[] { 0x21, 0xF9, 0x04 });
             w.Write((byte)((1 << 2) | (p.Transparent >= 0 ? 1 : 0)));
             w.Write((ushort)Math.Min(65535, delay));
             w.Write((byte)Math.Max(0, p.Transparent));
             w.Write((byte)0);
-            // Descripteur d'image avec palette locale
+            // Image descriptor with a local color table
             w.Write((byte)0x2C);
             w.Write((ushort)p.X);
             w.Write((ushort)p.Y);
@@ -176,10 +176,10 @@ namespace Kadr
             FramesWritten++;
         }
 
-        /// <summary>Termine le fichier ; la dernière image reste affichée jusqu'à endTimeMs.</summary>
+        /// <summary>Ends the file; the last frame stays shown until endTimeMs.</summary>
         public void Finish(long endTimeMs)
         {
-            // Au moins 2 centièmes : en dessous, les navigateurs affichent l'image 100 ms
+            // At least 2 hundredths: below that, browsers show the frame for 100 ms
             if (_pending != null) Write(_pending, Math.Max(endTimeMs, _pending.Time + 20));
             _pending = null;
             _out.WriteByte(0x3B);
@@ -188,7 +188,7 @@ namespace Kadr
 
         public void Dispose() => _out.Dispose();
 
-        // ------------------------------------------------------------------ palette : coupe médiane sur 15 bits
+        // ------------------------------------------------------------------ palette: median cut on 15 bits
 
         static (List<int> Palette, byte[] Lut) MedianCut(int[] colors, bool[] skip, int maxColors)
         {
@@ -204,7 +204,7 @@ namespace Kadr
             var boxes = new List<List<int>> { used };
             while (boxes.Count < maxColors)
             {
-                // la boîte la plus étendue et qui contient plus d'une couleur
+                // the widest box that holds more than one color
                 int bi = -1, bestRange = 0, axis = 0;
                 for (int i = 0; i < boxes.Count; i++)
                 {
@@ -292,7 +292,7 @@ namespace Kadr
             return ms.ToArray();
         }
 
-        /// <summary>Écrit des codes de longueur variable, bit de poids faible d'abord, en blocs de 255 octets.</summary>
+        /// <summary>Writes variable-length codes, least significant bit first, in 255-byte blocks.</summary>
         sealed class BitPacker
         {
             readonly Stream _s;

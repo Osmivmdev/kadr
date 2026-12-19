@@ -17,8 +17,8 @@ using System.Windows.Threading;
 namespace Kadr
 {
     /// <summary>
-    /// Réglages de Kadr, façon Réglages de macOS : barre latérale à icônes colorées, groupes arrondis,
-    /// interrupteurs. Chaque changement s'applique tout de suite (pas de bouton « OK »).
+    /// Kadr settings, in the style of the macOS Settings: sidebar with colored icons, rounded groups,
+    /// toggles. Each change applies right away (no "OK" button).
     /// </summary>
     public sealed class SettingsWindow : MacWindow
     {
@@ -85,7 +85,7 @@ namespace Kadr
 
             BuildNav();
             ShowSection(section ?? "general");
-            Closed += (s, e) => { if (_saveTimer.IsEnabled) { _saveTimer.Stop(); _s.Save(); } };
+            Closed += (s, e) => { _app.SetHotkeyTest(null); if (_saveTimer.IsEnabled) { _saveTimer.Stop(); _s.Save(); } };
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && !(Keyboard.FocusedElement is HotkeyBox)) Close(); };
         }
 
@@ -114,6 +114,7 @@ namespace Kadr
         public void ShowSection(string id)
         {
             if (!Sections.Any(x => x.Id == id)) id = "general";
+            if (id != "raccourcis" && _hotkeyTest) { _hotkeyTest = false; _app.SetHotkeyTest(null); }
             _section = id;
             _editing = null;
             BuildNav();
@@ -170,6 +171,79 @@ namespace Kadr
                 Ui.Row("Garder l'historique des captures", "Avec le texte de chaque capture, pour la recherche.",
                        Ui.Switch(_s.KeepHistory, on => { _s.KeepHistory = on; Changed(); })),
                 Ui.Row("Dossier des captures", Paths.HistoryDir, Ui.Button("Ouvrir", TrayIcon.OpenFolder))));
+
+            FileNamesSection();
+        }
+
+        /// <summary>File names: a free template (elements in braces), ready-made templates and a preview.</summary>
+        void FileNamesSection()
+        {
+            Add(Ui.Caption("Noms des fichiers"));
+            var preview = Ui.Text("", 12, null, "KadrMuted", wrap: true);
+            preview.Margin = new Thickness(14, 10, 14, 12);
+            TextBox template = null;
+            ComboBox presets = null;
+            bool syncing = false;
+
+            void Refresh()
+            {
+                var now = DateTime.Now;
+                string Ext(MediaKind k) => k == MediaKind.Video ? ".mp4" : k == MediaKind.Gif ? ".gif" : ".png";
+                var unknown = FileNames.Unknown(_s.FileNameTemplate);
+                preview.Text = "Aperçu :  " + string.Join("     ", new[] { MediaKind.Photo, MediaKind.Video, MediaKind.Gif }.Select(k => FileNames.For(_s, k, now) + Ext(k)))
+                             + (unknown.Length > 0 ? "\nNon reconnu, laissé tel quel : {" + string.Join("}, {", unknown) + "}" : "");
+                if (presets != null)
+                {
+                    syncing = true;
+                    string key = FileNames.Presets.Any(x => x.Template == _s.FileNameTemplate) ? _s.FileNameTemplate : "custom";
+                    presets.SelectedItem = presets.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == key);
+                    syncing = false;
+                }
+            }
+
+            template = Ui.TextBox(_s.FileNameTemplate, v => { _s.FileNameTemplate = v; Changed(); Refresh(); }, 360);
+            presets = Ui.Combo(FileNames.Presets.Select(x => (x.Template, x.Label)).Append(("custom", "Personnalisé")),
+                               FileNames.Presets.Any(x => x.Template == _s.FileNameTemplate) ? _s.FileNameTemplate : "custom",
+                               v => { if (!syncing && v != "custom") template.Text = v; }, 280);
+
+            var chips = new WrapPanel { Margin = new Thickness(14, 10, 10, 4) };
+            foreach (var (token, help) in FileNames.Tokens)
+            {
+                var b = Ui.Button(token, () =>
+                {
+                    int at = Math.Clamp(template.CaretIndex, 0, template.Text.Length);
+                    template.Text = template.Text.Insert(at, token);
+                    template.CaretIndex = at + token.Length;
+                    template.Focus();
+                });
+                b.ToolTip = "Ajoute " + token + " (" + help + ")";
+                b.Margin = new Thickness(0, 0, 6, 6);
+                chips.Children.Add(b);
+            }
+
+            var words = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var (value, tip, set) in new (string, string, Action<string>)[]
+            {
+                (_s.NamePhoto, "Pour une capture (photo)", v => _s.NamePhoto = v),
+                (_s.NameVideo, "Pour une vidéo", v => _s.NameVideo = v),
+                (_s.NameGif, "Pour un GIF", v => _s.NameGif = v),
+            })
+            {
+                var tb = Ui.TextBox(value, v => { set(v); Changed(); Refresh(); }, 86);
+                tb.ToolTip = tip;
+                tb.Margin = new Thickness(6, 0, 0, 0);
+                words.Children.Add(tb);
+            }
+
+            Add(Ui.Group(
+                Ui.Row("Modèle tout prêt", null, presets),
+                Ui.Row("Modèle", "Cliquez sur un élément ci-dessous pour l'ajouter là où se trouve le curseur.", template),
+                chips,
+                Ui.Row("Mot pour {type}", "Photo, vidéo, GIF. Vide : rien n'est ajouté.", words),
+                preview));
+            Add(Ui.Note("Si le nom existe déjà, Kadr ajoute (2), (3)… Ce que Windows refuse dans un nom (\\ / : * ? \" < > |) devient un tiret. "
+                      + "Les vidéos et GIF prennent leur nom au début de l'enregistrement."));
+            Refresh();
         }
 
         void Appearance()
@@ -239,7 +313,7 @@ namespace Kadr
             return grid;
         }
 
-        /// <summary>Petite scène : une zone sélectionnée et les barres de l'écran de capture, aux couleurs choisies.</summary>
+        /// <summary>Small scene: a selected area and the capture screen bars, in the chosen colors.</summary>
         FrameworkElement Preview()
         {
             const double W = 584, H = 210;
@@ -317,9 +391,36 @@ namespace Kadr
             return _previewBg = rtb;
         }
 
+        bool _hotkeyTest;
+        Action<string, Hotkey> _testSink;
+
+        // For the self-test: shortcut test without a real keyboard, bottom of the page
+        internal void TestHotkeyTest(bool on) { _hotkeyTest = on; Rebuild(); }
+        internal void TestReceive(string id, Hotkey key) => _testSink?.Invoke(id, key);
+        internal void TestScrollToEnd() => _scroll.ScrollToEnd();
+        static readonly Color LightOn = Color.FromRgb(0x30, 0xD1, 0x58), LightShared = Color.FromRgb(0xFF, 0x9F, 0x0A),
+                              LightOff = Color.FromRgb(0xFF, 0x45, 0x3A), LightNone = Color.FromRgb(0x8E, 0x8E, 0x93);
+
+        /// <summary>Shortcut light: green if Kadr owns it, orange if another app also reserved it, red if it does not work, gray if there is none.</summary>
+        Ellipse Light(Color c, string tip)
+        {
+            var e = new Ellipse { Width = 10, Height = 10, Fill = new SolidColorBrush(c), ToolTip = tip };
+            return e;
+        }
+
         void Shortcuts()
         {
             var failed = new HashSet<string>(_app.FailedHotkeys());
+            var lights = new Dictionary<string, (Ellipse Light, Color Normal, TextBlock Got)>();
+
+            // Test: each received shortcut makes its light blink, without running anything
+            var last = Ui.Text(_hotkeyTest ? "Appuyez sur un raccourci…" : "", 12, null, "KadrMuted", wrap: true);
+            last.Margin = new Thickness(14, 0, 14, 10);
+            Add(Ui.Group(
+                Ui.Row("Tester les raccourcis", "Appuyez sur un raccourci : son voyant clignote et la combinaison reçue s'affiche. Rien n'est lancé pendant l'essai. Si rien ne s'allume, une autre appli garde ce raccourci.",
+                       Ui.Switch(_hotkeyTest, on => { _hotkeyTest = on; if (!on) _app.SetHotkeyTest(null); Rebuild(); })),
+                last));
+
             var rows = new List<UIElement>();
             foreach (var (id, label, def) in HotkeyIds.All)
             {
@@ -331,14 +432,50 @@ namespace Kadr
                 reset.SetResourceReference(StyleProperty, "KadrIconButton");
                 reset.Width = reset.Height = 28;
                 reset.Click += (s, e) => { _s.Hotkeys[id] = def; Changed(hotkeys: true); Rebuild(); };
+                var got = Ui.Text("", 11.5, FontWeights.SemiBold, "KadrAccent");
+                got.VerticalAlignment = VerticalAlignment.Center;
+                got.Margin = new Thickness(0, 0, 10, 0);
                 var right = new StackPanel { Orientation = Orientation.Horizontal };
+                right.Children.Add(got);
                 right.Children.Add(box);
                 right.Children.Add(reset);
                 string sub = failed.Contains(id) ? "Déjà pris par une autre appli : choisissez-en un autre." : null;
                 if (hk.IsPrintScreen && _s.ForcePrintScreen) sub ??= "Kadr passe devant les autres applis pour cette touche.";
-                rows.Add(Ui.Row(label, sub, right));
+                var (color, tip) = hk.IsEmpty ? (LightNone, "Aucun raccourci")
+                                 : !_app.HotkeyActive(id) ? (LightOff, "Indisponible : une autre appli le garde")
+                                 : _app.HotkeyShared(id) ? (LightShared, "Marche, mais une autre appli l'a aussi réservé : Kadr passe devant elle")
+                                 : (LightOn, "Disponible : ce raccourci est à Kadr");
+                var light = Light(color, tip);
+                lights[id] = (light, color, got);
+                rows.Add(Ui.Row(label, sub, right, light));
             }
             Add(Ui.Group(rows));
+            Add(Ui.Note("Voyant vert : le raccourci est à Kadr. Orange : une autre appli l'a aussi réservé, Kadr passe devant elle. "
+                      + "Rouge : il ne marche pas, choisissez-en un autre. Gris : aucun raccourci."));
+
+            if (_hotkeyTest)
+            {
+                string Name(string id) => id switch
+                {
+                    HotkeyManager.FallbackRegion => "capture de zone (Impr. écran avec une autre touche)",
+                    HotkeyManager.FallbackFullScreen => "écran entier (Win+Impr. écran)",
+                    HotkeyManager.WinShiftSId => "capture de zone (Win+Maj+S)",
+                    _ => HotkeyIds.All.FirstOrDefault(a => a.Id == id).Label?.ToLowerInvariant() ?? id
+                };
+                _testSink = (id, received) =>
+                {
+                    last.Text = $"Reçu : {received.Display} → {Name(id)}";
+                    if (!lights.TryGetValue(id, out var l)) return;
+                    l.Light.Fill = new SolidColorBrush(Theme.AccentColor);
+                    l.Light.Width = l.Light.Height = 14;
+                    l.Got.Text = "Reçu";
+                    var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+                    t.Tick += (o, e) => { t.Stop(); l.Light.Fill = new SolidColorBrush(l.Normal); l.Light.Width = l.Light.Height = 10; l.Got.Text = ""; };
+                    t.Start();
+                };
+                _app.SetHotkeyTest(_testSink);
+            }
+            else _testSink = null;
             Add(Ui.Note("Cliquez sur un raccourci, puis tapez la nouvelle combinaison. Retour arrière : aucun raccourci. Échap : annuler."));
             Add(Ui.Caption("Dans l'écran de capture"));
             Add(Ui.Group(
@@ -348,6 +485,7 @@ namespace Kadr
                 Ui.Row("Supprimer l'élément choisi", null, Ui.Keycap("Suppr")),
                 Ui.Row("Pipette (prendre une couleur sur la capture)", null, Ui.Keycap("I")),
                 Ui.Row("Sélection automatique des fenêtres", "Avant de tracer la zone.", Ui.Keycap("W")),
+                Ui.Row("Écran entier (celui sous la souris)", null, Ui.Keycap("Ctrl+A")),
                 Ui.Row("Capture avec défilement de la zone", null, Ui.Keycap("Ctrl+D")),
                 Ui.Row("Enregistrer la zone en vidéo, en GIF", null, Ui.Keycap("Ctrl+R · Ctrl+G")),
                 Ui.Row("Réglages", null, Ui.Keycap("Ctrl+,"))));
@@ -546,11 +684,26 @@ namespace Kadr
             texts.Children.Add(Ui.Text("Capture d'écran style Lightshot, en mieux.", 13, null, "KadrMuted"));
             head.Children.Add(texts);
             Add(head);
+            var status = Ui.Text(Updater.LastStatus ?? "Pas encore vérifié depuis le lancement de Kadr.", 12, null, "KadrMuted", wrap: true);
+            status.Margin = new Thickness(14, 0, 14, 12);
+            Button check = null;
+            check = Ui.Button("Vérifier maintenant", async () =>
+            {
+                check.IsEnabled = false;
+                status.Text = "Vérification…";
+                await _app.CheckUpdatesNow();
+                status.Text = Updater.LastStatus;
+                check.IsEnabled = true;
+            });
             Add(Ui.Group(
-                Ui.Row("Mises à jour", "Lancez l'installateur d'une version plus récente : il met Kadr à jour sans rien perdre.", null),
+                Ui.Row("Vérifier les mises à jour", "Une seule fois, quand Kadr démarre avec le PC : il regarde sur GitHub s'il existe une version plus récente, et vous la propose.",
+                       Ui.Switch(_s.CheckUpdates, on => { _s.CheckUpdates = on; Changed(); })),
+                Ui.Row("Dernière version", null, check),
+                status));
+            Add(Ui.Group(
                 Ui.Row("Journal", Paths.LogFile, Ui.Button("Afficher", () => ImageActions.ShowInFolder(Paths.LogFile))),
                 Ui.Row("Fichier des réglages", Paths.SettingsFile, Ui.Button("Afficher", () => { _s.Save(); ImageActions.ShowInFolder(Paths.SettingsFile); }))));
-            Add(Ui.Note("Kadr ne se connecte jamais à Internet : captures, texte lu et réglages restent sur ce PC."));
+            Add(Ui.Note("Captures, texte lu et réglages restent sur ce PC. La seule connexion de Kadr à Internet est la vérification des mises à jour sur GitHub (rien n'est envoyé, sauf la version de Kadr) ; elle se coupe ci-dessus."));
         }
 
         // ------------------------------------------------------------------ autotest
