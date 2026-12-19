@@ -1,5 +1,9 @@
 # Version history
 
+## 0.4.2 — December 19, 2026
+
+- Same app as 0.4.1, which it replaces. A Kadr 0.4.1 that checks for updates offers it at its next startup.
+
 ## 0.4.1 — December 19, 2026
 
 - **The keyboard works as soon as the capture screen opens**: opened by a shortcut, Kadr did not always get the Windows foreground, and Ctrl+A (full screen), Esc, Enter… went to the previous window until a click. Kadr now takes the keyboard right away; so do the Settings and the history.

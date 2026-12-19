@@ -1,15 +1,15 @@
-# Compilation
+# Build output
 bin/
 obj/
 dist/
 
-# Éditeurs
+# Editors
 .vs/
 .vscode/
 .idea/
 *.user
 *.suo
 
-# Divers
+# Misc
 *.log
 Thumbs.db
