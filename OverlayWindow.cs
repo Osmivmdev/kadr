@@ -134,6 +134,17 @@ namespace Kadr
         {
             if (_busy || _view == null) return;
             var app = Application.Current as App;
+            if (action == OverlayAction.Delay)
+            {
+                // Timer: the screen unfreezes during the countdown, then the capture screen opens again in the same mode
+                int seconds = _view.PendingDelay;
+                var mode = _view.Mode is CaptureMode.Scroll or CaptureMode.Video or CaptureMode.Gif ? _view.Mode : CaptureMode.Region;
+                _busy = true;
+                _settings.Save();
+                Finish();
+                app?.StartDelayedCapture(seconds, mode);
+                return;
+            }
             if (action == OverlayAction.Cancel || action == OverlayAction.Settings)
             {
                 _busy = true;
@@ -147,10 +158,13 @@ namespace Kadr
             var recipe = _view.PendingRecipe;
             var screen = new Int32Rect((int)Math.Round(sel.X) + cap.OriginX, (int)Math.Round(sel.Y) + cap.OriginY,
                                        Math.Max(1, (int)Math.Round(sel.Width)), Math.Max(1, (int)Math.Round(sel.Height)));
-            _settings.LastX = screen.X;
-            _settings.LastY = screen.Y;
-            _settings.LastW = screen.Width;
-            _settings.LastH = screen.Height;
+            if (cap.Reopened == null) // an image opened again is not an area of the screen to capture again
+            {
+                _settings.LastX = screen.X;
+                _settings.LastY = screen.Y;
+                _settings.LastW = screen.Width;
+                _settings.LastH = screen.Height;
+            }
 
             // Actions on the real screen: close the overlay first.
             if (action == OverlayAction.Scroll || action == OverlayAction.Video || action == OverlayAction.Gif)

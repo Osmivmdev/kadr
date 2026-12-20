@@ -138,6 +138,8 @@ namespace Kadr
                 TestGif(outDir);
                 TestMp4(outDir);
                 TestClips(cap, outDir);
+                TestHistoryMedia(outDir);
+                TestReopen(outDir);
                 TestHighlights(cap, outDir);
                 TestShortcutsAndNames(cap, outDir);
                 TestUpdates(outDir);
@@ -287,6 +289,32 @@ namespace Kadr
             start.TestSetSelection(new Rect(150, 110, 1100, 640));
             Check(!start.StartBarVisible, "la barre disparaît dès que la zone est tracée");
 
+            // Timer: from the bar before the capture, then a countdown
+            var timerView = new OverlayView(cap, s, CaptureMode.Region);
+            timerView.TestSetCursor(new Point(900, 560));
+            OverlayAction? asked = null;
+            timerView.ActionRequested += a => asked = a;
+            timerView.TestDelay(5);
+            Check(asked == OverlayAction.Delay && timerView.PendingDelay == 5 && s.CaptureDelay == 5,
+                  "barre avant la capture : « 5 s » lance le retardateur et le retient pour le menu de l'icône");
+            bool fired = false;
+            var countdown = new Countdown(1, () => fired = true, showPill: false);
+            Check(countdown.Remaining == 1 && !fired, "retardateur : le compte à rebours démarre (1 s)");
+            Pump(1400);
+            Check(fired && !countdown.Running, "… et la capture part à la fin, une seule fois");
+            bool cancelled = false;
+            var stopped = new Countdown(1, () => cancelled = true, showPill: false);
+            stopped.Cancel();
+            Pump(1300);
+            Check(!cancelled && !stopped.Running, "retardateur annulé : aucune capture");
+            bool early = false;
+            var rushed = new Countdown(10, () => early = true, showPill: false);
+            rushed.Now();
+            Check(early && !rushed.Running, "« Maintenant » : la capture part tout de suite");
+            var pill = Countdown.BuildPill(3, () => { }, () => { });
+            RenderElement((FrameworkElement)pill.Content, 520, 120, Path.Combine(outDir, "0b-retardateur.png"));
+            pill.Close();
+
             // Automatic window selection
             var autoOff = s.Clone();
             autoOff.AutoDetectWindows = false;
@@ -335,6 +363,72 @@ namespace Kadr
             view.TestMoveAnnotation(blur, new Vector(0, -380));
             Check(blur.Bounds.Y < 300, "un flou déplacé floute sa nouvelle place");
 
+            // Changing a placed element: color, thickness, handles, text typed again
+            var blue = (Color)ColorConverter.ConvertFromString("#3D7BFF");
+            view.TestSelect(arrow);
+            Check(view.TestSetColor(blue) && arrow.Color == blue && rect.Color == orange && step.Color == orange,
+                  "élément choisi : la couleur prise va à lui seul");
+            view.Undo();
+            Check(arrow.Color == orange, "… et Ctrl+Z lui rend sa couleur d'avant");
+            view.TestSelect(rect);
+            int undoBefore = view.TestUndoCount;
+            view.TestWheelDrag(Colors.Red, Colors.Gold, Colors.LimeGreen);
+            Check(rect.Color == Colors.LimeGreen && view.TestUndoCount == undoBefore + 1, "roue des couleurs glissée sur un élément : une seule étape à annuler");
+            view.Undo();
+            Check(rect.Color == orange, "… qui remet la couleur d'origine");
+            view.TestSelect(step);
+            double stepSize = step.Bounds.Width;
+            view.TestCycleThickness();
+            Check(step.Bounds.Width > stepSize, "bouton épaisseur avec un numéro choisi : le numéro grossit");
+            view.Undo();
+            Check(Math.Abs(step.Bounds.Width - stepSize) < 0.01, "… et Ctrl+Z lui rend sa taille");
+            view.TestSelect(text);
+            double textHeight = text.Bounds.Height;
+            view.TestCycleThickness();
+            Check(text.FontSize == 30 && text.Bounds.Height > textHeight, "bouton épaisseur avec un texte choisi : le texte grandit (22 → 30 px)");
+            view.Undo();
+            view.TestSelect(blur);
+            Check(!view.TestSetColor(blue) && view.CurrentColor == blue, "un flou n'a pas de couleur : la couleur prise reste pour les prochains dessins");
+            view.TestSelect(blur);
+            view.TestCycleThickness();
+            Check(blur.Style.Size == 18, "bouton épaisseur avec un flou choisi : des pavés plus gros (12 → 18 px)");
+            view.Undo();
+
+            view.TestSelect(arrow);
+            var tail = arrow.Handles[0];
+            var tip = arrow.Handles[1];
+            Check(view.TestDragHandle(tip, new Vector(80, -60)) && arrow.Handles[1] == tip + new Vector(80, -60) && arrow.Handles[0] == tail,
+                  "poignée au bout d'une flèche : la pointe se déplace, la queue reste");
+            view.TestSelect(rect);
+            var rb = rect.Bounds;
+            Check(view.TestDragHandle(new Point(900, 300), new Vector(100, 50)) && Math.Abs(rect.Bounds.Width - rb.Width - 100) < 0.01 && Math.Abs(rect.Bounds.Height - rb.Height - 50) < 0.01
+                  && Math.Abs(rect.Bounds.X - rb.X) < 0.01, "poignée au coin d'un rectangle : il s'agrandit, le coin opposé reste");
+            var ellipse = new ShapeAnnotation(ToolKind.Ellipse, orange, 4, new Point(300, 150));
+            ellipse.Update(new Point(500, 250), false);
+            view.AddAnnotation(ellipse);
+            view.TestSelect(null);
+            view.TestSetHover(ellipse);
+            Check(view.TestDragHandle(new Point(500, 150), new Vector(50, -30)) && ellipse.Handles[1] == new Point(550, 120) && ellipse.Handles[3] == new Point(300, 250),
+                  "coin d'une ellipse (hors de son contour) : attrapé au survol, elle se redimensionne");
+            view.Undo();
+            Check(ellipse.Handles[1] == new Point(500, 150), "Ctrl+Z annule le redimensionnement");
+            view.TestSelect(blur);
+            var bb = blur.Bounds;
+            Check(view.TestDragHandle(blur.Handles[2], new Vector(60, 20)) && blur.Bounds.Width > bb.Width && blur.Bounds.Height > bb.Height, "poignée d'un flou : la zone floutée grandit");
+            view.TestSelect(rect);
+            Render(view, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "2i-element-modifie.png"), new Int32Rect(0, 0, 2560, 1440));
+
+            int textIndex = view.Annotations.IndexOf(text);
+            Check(view.TestRetype(new Point(330, 615), "Réécrit") && text.Text == "Réécrit" && view.Annotations.IndexOf(text) == textIndex,
+                  "double-clic sur un texte : on le réécrit, il garde sa place parmi les éléments");
+            view.Undo();
+            Check(text.Text == "Déplace-moi", "… et Ctrl+Z remet les mots d'avant");
+            view.Redo();
+            Check(view.TestRetype(new Point(330, 615), null) && text.Text == "Réécrit" && view.Annotations.Contains(text), "Échap pendant la réécriture : le texte reste comme il était");
+            Check(view.TestRetype(new Point(330, 615), "") && !view.Annotations.Contains(text), "texte vidé : il est retiré");
+            view.Undo();
+            Check(view.Annotations.Contains(text) && text.Text == "Réécrit", "… et Ctrl+Z le remet");
+
             // Eyedropper and colors
             var bubble = cap.GetPixel(1970, 310);
             var chat = new OverlayView(cap, s, CaptureMode.Region);
@@ -379,6 +473,103 @@ namespace Kadr
         }
 
         static bool Do(Action a) { a(); return true; }
+
+        // ------------------------------------------------------------------ history: kept videos and GIFs
+
+        static void TestHistoryMedia(string outDir)
+        {
+            Section("5b. Historique : vidéos et GIF gardés");
+            Directory.CreateDirectory(Paths.RecordDir);
+            string video = Path.Combine(Paths.RecordDir, "Vidéo_06-12-2026_15-00.mp4");
+            File.Copy(Path.Combine(outDir, "12-test.mp4"), video, true);
+            File.SetLastWriteTime(video, new DateTime(2026, 12, 6, 15, 0, 0));
+            var history = new HistoryWindow();
+            history.Reload();
+            Pump(2500);
+            var items = history.TestItems;
+            var vid = items.FirstOrDefault(i => i.Kind == MediaKind.Video);
+            var gif = items.FirstOrDefault(i => i.Kind == MediaKind.Gif);
+            Check(items.Count(i => i.IsPhoto) == 2 && vid != null && gif != null, "l'historique montre les 2 captures, la vidéo et le GIF gardés (Vidéos\\Kadr)");
+            Check(vid?.Thumb != null && vid.Badge.StartsWith("▶ 0:0") && vid.Meta.StartsWith("Vidéo · ") && vid.Meta.Contains("640 × 360"),
+                  $"vidéo : sa première image, sa durée et sa taille (« {vid?.Badge} » ; « {vid?.Meta} »)");
+            Check(gif?.Thumb != null && gif.Badge == "GIF · 0:01" && gif.Meta.StartsWith("GIF · 0:01 · "),
+                  $"GIF : sa première image et sa durée lue sans le décoder en entier (« {gif?.Badge} » ; « {gif?.Meta} »)");
+            history.TestSelect(vid);
+            var b = history.TestButtons;
+            Check(b.Copy == "Copier la vidéo" && !b.Text && !b.Pin, "vidéo choisie : « Copier la vidéo » (le fichier, à coller dans Discord ou un dossier), sans texte ni épingle");
+            history.TestSelect(items.First(i => i.IsPhoto));
+            Check(history.TestButtons.Copy == "Copier l'image" && history.TestButtons.Pin, "capture choisie : « Copier l'image » et « Épingler » comme avant");
+            Check(history.TestAnnotateEnabled, "capture choisie : « Annoter » la rouvre dans l'écran de capture");
+            history.TestSelect(vid);
+            Check(!history.TestAnnotateEnabled, "vidéo choisie : pas d'« Annoter »");
+            history.TestFilter(2);
+            Check(history.TestShown.Count == 2 && history.TestShown.All(i => !i.IsPhoto) && history.TestCount.StartsWith("2 vidéos et GIF"),
+                  "filtre « Vidéos et GIF » : « " + history.TestCount + " »");
+            history.TestFilter(1);
+            Check(history.TestShown.Count == 2 && history.TestShown.All(i => i.IsPhoto), "filtre « Captures » : les captures seules");
+            history.TestFilter(0);
+            history.TestSearch("gif");
+            Pump(100);
+            Check(history.TestShown.Count == 1 && history.TestShown[0] == gif, "recherche « gif » : le GIF");
+            history.TestSearch("");
+            Pump(100);
+            Check(history.TestCount == "2 captures · 2 vidéos et GIF", "en-tête : « " + history.TestCount + " »");
+            Check(HistoryWindow.FormatDuration(7400) == "0:07" && HistoryWindow.FormatDuration(84_000) == "1:24" && HistoryWindow.FormatDuration(3_725_000) == "1:02:05",
+                  "durées : 0:07, 1:24, 1:02:05");
+            RenderFrame(history, 1120, 720, Path.Combine(outDir, "5b-historique-videos.png"));
+        }
+
+        // ------------------------------------------------------------------ a capture of the history annotated again
+
+        static void TestReopen(string outDir)
+        {
+            Section("5c. Rouvrir une capture pour l'annoter");
+            // A capture of the history: 4 colored quarters, the bottom right one half transparent
+            const int W = 600, H = 400;
+            var px = new byte[W * H * 4];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int i = (y * W + x) * 4;
+                    bool right = x >= W / 2, bottom = y >= H / 2;
+                    var c = !right && !bottom ? Color.FromRgb(220, 40, 40) : right && !bottom ? Color.FromRgb(40, 200, 40) : !right ? Color.FromRgb(40, 60, 220) : Colors.Black;
+                    px[i] = c.B; px[i + 1] = c.G; px[i + 2] = c.R; px[i + 3] = right && bottom ? (byte)128 : (byte)255;
+                }
+            var img = BitmapSource.Create(W, H, 96, 96, PixelFormats.Bgra32, null, px, W * 4);
+            img.Freeze();
+            var cap = DemoDesktop();
+            Check(ScreenCapture.Embed(cap, img, new Point(3000, 500)) && cap.Reopened == new Int32Rect(2560 + (1920 - W) / 2, (1080 - H) / 2, W, H),
+                  "posée au centre de l'écran sous la souris (ici le 2e), à sa taille réelle");
+            var at = cap.Reopened ?? default;
+            Check(cap.GetPixel(at.X + 10, at.Y + 10) == Color.FromRgb(220, 40, 40) && cap.GetPixel(at.X + W - 10, at.Y + H - 10) == Color.FromRgb(127, 127, 127),
+                  "pixels recopiés à l'identique ; les parties transparentes posées sur du blanc");
+            var view = new OverlayView(cap, new AppSettings(), CaptureMode.Reopen);
+            Check(view.Selection == new Rect(at.X, at.Y, W, H) && view.IsEditing, "l'écran de capture s'ouvre sur l'image, prêt à annoter");
+            var arrow = new ShapeAnnotation(ToolKind.Arrow, Colors.Gold, 4, new Point(at.X + 350, at.Y + 300));
+            arrow.Update(new Point(at.X + 470, at.Y + 240), false);
+            view.AddAnnotation(arrow);
+            view.AddAnnotation(new TextAnnotation(Colors.Gold, new Point(at.X + 330, at.Y + 310), "Annotée à nouveau", 22));
+            Render(view, cap.Width, cap.Height, 1.0, Path.Combine(outDir, "3c-capture-rouverte.png"), new Int32Rect(2560, 0, 1920, 1080));
+            var result = view.Compose();
+            var rpx = new byte[W * H * 4];
+            new FormatConvertedBitmap(result, PixelFormats.Bgra32, null, 0).CopyPixels(rpx, W * 4, 0);
+            Color At(int x, int y) { int i = (y * W + x) * 4; return Color.FromRgb(rpx[i + 2], rpx[i + 1], rpx[i]); }
+            Check(result.PixelWidth == W && result.PixelHeight == H && At(10, 10) == Color.FromRgb(220, 40, 40) && At(W - 10, 10) == Color.FromRgb(40, 200, 40)
+                  && At(410, 270).R > 200 && At(410, 270).B < 90, // a point on the gold arrow
+                  "résultat : l'image d'origine à la même taille, avec ce qui a été ajouté");
+            view.TestSetSelection(new Rect(0, 0, 4480, 1440));
+            Check(view.Selection == new Rect(at.X, at.Y, W, H), "la zone ne déborde pas de l'image (on la recadre, on ne l'agrandit pas)");
+            view.TestSetSelection(new Rect(at.X + 100, at.Y + 50, 300, 200));
+            Check(view.Compose().PixelWidth == 300, "recadrer : une zone plus petite donne une image plus petite");
+            OverlayAction? asked = null;
+            view.ActionRequested += a => asked = a;
+            view.HandleKey(Key.R, ModifierKeys.Control);
+            Check(asked == null && view.FlashMessage != null, "vidéo, GIF, défilement : refusés (ils filmeraient l'écran réel, pas l'image)");
+            view.HandleKey(Key.C, ModifierKeys.Control);
+            Check(asked == OverlayAction.Copy, "Ctrl+C copie, comme après une capture");
+            var big = BitmapSource.Create(3000, 1000, 96, 96, PixelFormats.Bgra32, null, new byte[3000 * 1000 * 4], 3000 * 4);
+            Check(!ScreenCapture.Embed(DemoDesktop(), big, new Point(100, 100)), "trop grande pour tous les écrans (3000 × 1000) : refusée, rien n'est ouvert");
+        }
 
         // ------------------------------------------------------------------ shortcuts and settings
 

@@ -224,6 +224,7 @@ namespace Kadr
             Add(HotkeyIds.Video, "Vidéo", () => ToggleRecording(CaptureMode.Video));
             Add(HotkeyIds.Gif, "GIF", () => ToggleRecording(CaptureMode.Gif));
             Add(HotkeyIds.Settings, "Réglages", () => ShowSettings());
+            Add(HotkeyIds.Delayed, "Capture avec retardateur", ToggleDelayedCapture);
             foreach (var r in Settings.Recipes.Where(x => !string.IsNullOrWhiteSpace(x.Hotkey)))
             {
                 var recipe = r;
@@ -418,9 +419,46 @@ namespace Kadr
             return r;
         }
 
+        // ------------------------------------------------------------------ timer
+
+        Countdown _countdown;
+
+        /// <summary>Countdown running (timer before a capture).</summary>
+        public bool CountdownRunning => _countdown?.Running == true;
+
+        /// <summary>
+        /// Timer: a countdown, then the capture screen opens in this mode, freezing what was opened meanwhile
+        /// (a menu, a tooltip). The countdown never takes the keyboard.
+        /// </summary>
+        public void StartDelayedCapture(int seconds, CaptureMode mode = CaptureMode.Region)
+        {
+            if (_overlay == null || _overlay.IsOpen || _starting || Recorder.Current != null || ScrollCapture.Running) return;
+            CancelDelayedCapture();
+            Log.Write($"Retardateur : capture dans {seconds} s");
+            Toast.HideNow();
+            Countdown c = null;
+            c = new Countdown(seconds, () => { if (_countdown == c) _countdown = null; StartCapture(mode); });
+            _countdown = c;
+        }
+
+        public void CancelDelayedCapture()
+        {
+            var c = _countdown;
+            _countdown = null;
+            c?.Cancel();
+        }
+
+        /// <summary>"Capture avec retardateur" shortcut: starts the countdown, or cancels it when pressed again.</summary>
+        void ToggleDelayedCapture()
+        {
+            if (CountdownRunning) { CancelDelayedCapture(); return; }
+            StartDelayedCapture(Settings.CaptureDelay);
+        }
+
         public void StartCapture(CaptureMode mode, int delayMs = 0, Recipe recipe = null)
         {
             if (_overlay == null) return;
+            if (delayMs == 0) CancelDelayedCapture(); // another capture asked for meanwhile goes first
             if (Recorder.Current != null || ScrollCapture.Running) return;
             if (_overlay.IsOpen || _starting)
             {
@@ -448,6 +486,42 @@ namespace Kadr
             {
                 Log.Write("Capture impossible : " + ex);
                 Toast.Show("Capture impossible", ex.Message);
+                if (_overlay.IsOpen) _overlay.Dismiss();
+            }
+            finally
+            {
+                _starting = false;
+            }
+        }
+
+        /// <summary>
+        /// A capture of the history opened again in the capture screen, to annotate it: everything works as after a
+        /// capture (copy, save, pin, recipes), and the result joins the history next to the original, which stays.
+        /// </summary>
+        public void Annotate(string path)
+        {
+            if (_overlay == null || _overlay.IsOpen || _starting || Recorder.Current != null || ScrollCapture.Running) return;
+            CancelDelayedCapture();
+            _starting = true;
+            try
+            {
+                Toast.HideNow();
+                var img = ImageActions.LoadFile(path);
+                var sw = Stopwatch.StartNew();
+                var cap = ScreenCapture.Capture();
+                Native.GetCursorPos(out var p);
+                if (!ScreenCapture.Embed(cap, img, new Point(p.X - cap.OriginX, p.Y - cap.OriginY)))
+                {
+                    Toast.Show("Capture trop grande", $"{img.PixelWidth} × {img.PixelHeight} px : elle ne tient sur aucun écran à sa taille réelle.");
+                    return;
+                }
+                Log.Write($"Capture rouverte pour l'annoter : {Path.GetFileName(path)}");
+                _overlay.Open(cap, CaptureMode.Reopen, sw, sw.ElapsedMilliseconds);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Capture rouverte : " + ex);
+                Toast.Show("Impossible de rouvrir la capture", ex.Message);
                 if (_overlay.IsOpen) _overlay.Dismiss();
             }
             finally

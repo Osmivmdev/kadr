@@ -52,6 +52,7 @@ namespace Kadr
         public const string Video = "enregistrer.video";
         public const string Gif = "enregistrer.gif";
         public const string Settings = "reglages";
+        public const string Delayed = "capture.retardee";
         public const string RecipePrefix = "recette:";
 
         public static readonly (string Id, string Label, string Default)[] All =
@@ -64,6 +65,7 @@ namespace Kadr
             (Video, "Enregistrer une vidéo", "Ctrl+Alt+R"),
             (Gif, "Enregistrer un GIF", "Ctrl+Alt+G"),
             (Settings, "Ouvrir les réglages", "Ctrl+Alt+P"),
+            (Delayed, "Capture avec retardateur", ""),
         };
 
         public static Dictionary<string, string> Defaults() => All.ToDictionary(a => a.Id, a => a.Default);
@@ -135,6 +137,8 @@ namespace Kadr
         public bool RecordClicks { get; set; } = true;
         /// <summary>Shortcuts (Ctrl+C, Enter…) at the bottom of videos and GIFs; never letters typed alone.</summary>
         public bool RecordKeys { get; set; } = true;
+        /// <summary>Timer before a delayed capture (3, 5 or 10 s): tray menu and "Capture avec retardateur" shortcut.</summary>
+        public int CaptureDelay { get; set; } = 3;
         /// <summary>Scrolling: "lent", "normal", "rapide".</summary>
         public string ScrollSpeed { get; set; } = "normal";
 
@@ -184,6 +188,7 @@ namespace Kadr
             if (string.IsNullOrWhiteSpace(Accent)) Accent = "kadr";
             VideoFps = VideoFps >= 50 ? 60 : 30;
             GifFps = Math.Clamp(GifFps, 5, 30);
+            CaptureDelay = CaptureDelay <= 3 ? 3 : CaptureDelay <= 7 ? 5 : 10;
             if (AfterRecording != "save" && AfterRecording != "copy") AfterRecording = "edit";
             if (string.IsNullOrWhiteSpace(FileNameTemplate)) FileNameTemplate = FileNames.DefaultTemplate;
             NamePhoto ??= "Photo";

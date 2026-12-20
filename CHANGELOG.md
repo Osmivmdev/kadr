@@ -1,5 +1,12 @@
 # Version history
 
+## Next version
+
+- **Change an element already placed**: select it, then pick a color or a thickness, and it takes it (Ctrl+Z puts it back; dragging the color wheel makes a single undo step). Arrows, lines, rectangles, ellipses, blurs and spotlights get handles: drag one to reshape the element. A double-click on a text types it again, in place.
+- **Timer**: "3 s", "5 s" and "10 s" in the bar before the capture, Kadr's icon menu and a new "Capture avec retardateur" shortcut (none by default). A countdown at the bottom of the screen, absent from captures and never taking the keyboard, with "Maintenant" and cancel; then the capture screen opens on what was opened meanwhile. The delay is in Settings > Capture and video.
+- **Videos and GIFs in the history**: those kept from the editor show next to the captures, with their first frame, length and size. "Tout · Captures · Vidéos et GIF" filter; "Copier la vidéo" copies the file (it pastes into Discord, a conversation or a folder).
+- **Annotate a capture again**: "Annoter" in the history opens it in the capture screen, at its real size, centered on the monitor under the mouse. Everything works as after a capture; the area can be cropped but not enlarged, and the result joins the history next to the original.
+
 ## 0.4.2 — December 19, 2026
 
 - Same app as 0.4.1, which it replaces. A Kadr 0.4.1 that checks for updates offers it at its next startup.

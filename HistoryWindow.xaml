@@ -5,6 +5,7 @@
         Title="Kadr — Historique" Width="1120" Height="760" MinWidth="680" MinHeight="440"
         WindowStartupLocation="CenterScreen">
     <local:MacWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <Style x:Key="CardItem" TargetType="ListBoxItem">
             <Setter Property="Margin" Value="8"/>
             <Setter Property="Padding" Value="0"/>
@@ -71,6 +72,9 @@
             </DockPanel>
         </Border>
 
+        <!-- Captures, recordings, or both -->
+        <ContentControl x:Name="FilterHost" Grid.Row="1" Margin="22,14,22,0" HorizontalAlignment="Left" Focusable="False"/>
+
         <ListBox x:Name="List" Grid.Row="2" Margin="14,10,14,0" Background="Transparent" BorderThickness="0"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionMode="Single"
                  ItemContainerStyle="{StaticResource CardItem}" MouseDoubleClick="OnOpen" SelectionChanged="OnSelectionChanged"
@@ -84,7 +88,14 @@
                 <DataTemplate>
                     <StackPanel Width="236">
                         <Border Height="148" CornerRadius="11,11,0,0" Background="{DynamicResource KadrField}" ClipToBounds="True">
-                            <Image Source="{Binding Thumb}" Stretch="Uniform" Margin="10" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <Grid>
+                                <Image Source="{Binding Thumb}" Stretch="Uniform" Margin="10" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <!-- Video or GIF: its kind and its length -->
+                                <Border Visibility="{Binding HasBadge, Converter={StaticResource BoolToVis}}" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                        Margin="8" Padding="7,2,8,3" CornerRadius="6" Background="#B4000000">
+                                    <TextBlock Text="{Binding Badge}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                                </Border>
+                            </Grid>
                         </Border>
                         <StackPanel Margin="12,9,12,12">
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource KadrText}" TextTrimming="CharacterEllipsis"/>
@@ -107,6 +118,8 @@
                 <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{DynamicResource MacPrimaryButton}" Content="Copier l'image" Click="OnCopy" Margin="8,0,0,0"/>
                 <Button x:Name="TextButton" DockPanel.Dock="Right" Style="{DynamicResource MacButton}" Content="Copier le texte" Click="OnCopyText" Margin="8,0,0,0"/>
                 <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{DynamicResource MacButton}" Content="Épingler" Click="OnPin" Margin="8,0,0,0"/>
+                <Button x:Name="AnnotateButton" DockPanel.Dock="Right" Style="{DynamicResource MacButton}" Content="Annoter" Click="OnAnnotate" Margin="8,0,0,0"
+                        ToolTipService.ShowOnDisabled="True"/>
                 <Button x:Name="ShowButton" DockPanel.Dock="Right" Style="{DynamicResource MacButton}" Content="Afficher" Click="OnShowInFolder" Margin="8,0,0,0"/>
                 <Button x:Name="OpenButton" DockPanel.Dock="Right" Style="{DynamicResource MacButton}" Content="Ouvrir" Click="OnOpen"/>
             </DockPanel>

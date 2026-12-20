@@ -14,12 +14,13 @@ Captures, recognized text and settings stay on the PC. Kadr only connects to the
 ## Features
 
 - **Instant capture**: Print Screen (or Win+Shift+S) freezes the screen; a bar offers area, scrolling, video, GIF, full screen and Settings. Click without dragging: the window under the mouse.
-- **In-place annotation**: pen, line, arrow, rectangle, ellipse, highlighter, text, numbers, blur, **spotlight** (everything is dimmed except the area that matters) and **bubble loupe** (a detail magnified three times in a bubble linked to where it comes from). Every element can be moved with the mouse, deleted (Delete) and undone (Ctrl+Z).
+- **In-place annotation**: pen, line, arrow, rectangle, ellipse, highlighter, text, numbers, blur, **spotlight** (everything is dimmed except the area that matters) and **bubble loupe** (a detail magnified three times in a bubble linked to where it comes from). Every element can be moved with the mouse, reshaped by its handles (ends of an arrow or a line, corners of a shape, a blur or a spotlight), deleted (Delete) and undone (Ctrl+Z). Once placed, it still takes a new color or thickness: select it, then pick one. A double-click on a text types it again.
 - **Free colors**: swatches, color wheel, hex code, eyedropper (I) and recent colors.
 - **Automatic masking of sensitive info**: e-mails, phone numbers, passwords, API keys, bank cards, IBANs, social security numbers, IP addresses… pixelated before copying, to the pixel.
 - **Scrolling capture**: a whole page or conversation in a single image.
 - **MP4 video and GIF** of a screen area, with an **editor** at the end: keep only an excerpt (two handles, or "3 s · 5 s · 10 s"), **copy without saving**, save, or delete. **Visible clicks and shortcuts**: a ring at each click, Ctrl+C or Enter drawn as keys at the bottom of the frame (never letters typed alone).
-- **Text from the image** (local OCR), **pins** always on top, **capture history** with search in the text.
+- **Timer**: 3, 5 or 10 s to open a menu or hover what should show, from the bar before the capture, Kadr's icon menu or a shortcut. A countdown at the bottom of the screen, with "Maintenant" and cancel; it never takes the keyboard, so an open menu stays open.
+- **Text from the image** (local OCR), **pins** always on top, **capture history** with search in the text. It also lists the videos and GIFs kept from the editor ("Copier la vidéo" pastes the file into Discord or a folder), and "Annoter" opens a capture again in the capture screen to add to it, the original staying as it was.
 - **Recipes**: actions chained after the capture (mask, Mac-style beautify, copy, save, read the text, pin).
 - **macOS-style interface**: Mica, frosted glass, light or dark theme, accent color of your choice or the Windows one.
 - **Print Screen and Win+Shift+S reserved for Kadr**, editable shortcuts, with a **light** per shortcut and a **test** that shows the combination received. **Settings without taking a capture**: click Kadr's icon (hidden icons), Ctrl+Alt+P, or launch Kadr again from the Start menu. Right click on the icon: area capture.
@@ -91,6 +92,7 @@ Every global shortcut can be changed in Settings > Shortcuts. Each one has a lig
 | Ctrl+Alt+S | Scrolling capture |
 | Ctrl+Alt+R / Ctrl+Alt+G | Record a video / a GIF (again to stop) |
 | Ctrl+Alt+P | Settings (or launch Kadr again from the Start menu) |
+| None (to choose) | Capture with the timer (again to cancel) |
 
 In the capture screen:
 
@@ -103,6 +105,9 @@ In the capture screen:
 | Arrows (Shift: ×10) | Moves the area to the pixel |
 | V P L A R E H T N S G B | Move, pen, line, arrow, rectangle, ellipse, highlighter, text, number, spotlight, bubble loupe, blur |
 | Drag an element | Moves it (arrow, line, shape, text, number, blur, spotlight by its edge); for a loupe: the bubble alone, the small circle to change the detail, the line to move everything |
+| Drag a handle of an element | Reshapes it (ends of an arrow or a line, corners of a rectangle, an ellipse, a blur or a spotlight) |
+| Color or thickness, an element selected | Applies to that element (Ctrl+Z puts it back) |
+| Double-click a text | Types it again |
 | Delete | Deletes the selected element |
 | I | Eyedropper: picks a color from the image |
 | M | Mask sensitive info |
@@ -183,6 +188,7 @@ Tests on the real screen: `--latency-test file.txt` (opening of the capture scre
 | `Recorder.cs`, `GifWriter.cs`, `MediaFoundation.cs`, `InputOverlay.cs` | Recording, GIF, MP4 reading and writing, clicks and keys in the frames |
 | `Clip.cs`, `ClipWindow.cs` | Editor: excerpt, copy, save, delete |
 | `SettingsWindow.cs`, `HistoryWindow.xaml`, `ResultWindow.cs`, `TrayIcon.cs`, `Toast.cs`, `PinWindow.cs` | Windows, menu, notifications |
+| `Countdown.cs` | Timer before a capture |
 | `Native.cs` | Win32 calls: GDI capture, windows, foreground |
 | `SelfTest.cs`, `LiveTests.cs` | Self-tests |
 | `Setup\` | Installer (.NET Framework 4.8): `Engine.cs` (install, update, competing apps), `Runtime.cs` (Microsoft .NET 10), `MainWindow.xaml` (Mac-style wizard), `SetupTheme.cs`, `SelfTest.cs` |

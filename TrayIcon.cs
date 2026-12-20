@@ -166,7 +166,8 @@ namespace Kadr
             items.Children.Add(Item(Icons.Scroll, "Capture avec défilement", Key(HotkeyIds.Scroll), () => app.StartCapture(CaptureMode.Scroll, 200)));
             items.Children.Add(Item(Icons.Video, "Enregistrer une vidéo", Key(HotkeyIds.Video), () => app.StartCapture(CaptureMode.Video, 200)));
             items.Children.Add(Item(Icons.Film, "Enregistrer un GIF", Key(HotkeyIds.Gif), () => app.StartCapture(CaptureMode.Gif, 200)));
-            items.Children.Add(Item(Icons.Timer, "Capturer dans 3 secondes", "", () => app.StartCapture(CaptureMode.Region, 3000)));
+            var delayed = Hotkey.Parse(s.HotkeyFor(HotkeyIds.Delayed));
+            items.Children.Add(Item(Icons.Timer, $"Capturer dans {s.CaptureDelay} secondes", delayed.IsEmpty ? "" : delayed.Display, () => app.StartDelayedCapture(s.CaptureDelay)));
             items.Children.Add(Sep());
             items.Children.Add(Item(Icons.Clock, "Historique…", "", app.ShowHistory));
             items.Children.Add(Item(Icons.Folder, "Ouvrir le dossier des captures", "", TrayIcon.OpenFolder));

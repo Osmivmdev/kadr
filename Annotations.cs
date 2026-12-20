@@ -10,6 +10,15 @@ namespace Kadr
 {
     public enum ToolKind { None, Pen, Line, Arrow, Rectangle, Ellipse, Highlighter, Text, Step, Pixelate, Spotlight, Loupe, Picker }
 
+    /// <summary>What the thickness button changes on a placed element.</summary>
+    public enum SizeKind { None, Stroke, Highlighter, Font, Step, Block, Loupe }
+
+    /// <summary>
+    /// Look of a placed element: its color and its size (stroke width, font size, badge or bubble radius,
+    /// blur block, depending on the kind). Extra is the ring of a loupe.
+    /// </summary>
+    public readonly record struct AnnotationStyle(Color Color, double Size, double Extra);
+
     /// <summary>A drawing placed on the capture. All coordinates are image pixels.</summary>
     public abstract class Annotation
     {
@@ -18,6 +27,42 @@ namespace Kadr
 
         public abstract void Render(DrawingContext dc);
         public virtual void Update(Point p, bool shift) { }
+
+        /// <summary>What the thickness button changes on this element (nothing for a spotlight).</summary>
+        public virtual SizeKind SizeKind => SizeKind.Stroke;
+        /// <summary>The element has a color of its own (a blur or a spotlight has none).</summary>
+        public virtual bool HasColor => true;
+
+        /// <summary>Current look: changed once the element is placed, and put back by Ctrl+Z.</summary>
+        public AnnotationStyle Style
+        {
+            get => new AnnotationStyle(Color, Size, Extra);
+            set { Color = value.Color; Size = value.Size; Extra = value.Extra; Restyled(); }
+        }
+        protected virtual double Size { get => Thickness; set => Thickness = value; }
+        protected virtual double Extra { get => 0; set { } }
+        /// <summary>Rebuilds what depends on the color or the size (pens, text outline, cache).</summary>
+        protected virtual void Restyled() { }
+
+        /// <summary>Points that reshape the element when dragged (ends of a line, corners of a shape), image pixels.</summary>
+        public virtual IReadOnlyList<Point> Handles => Array.Empty<Point>();
+        /// <summary>Moves handle i by d; the other handles stay in place.</summary>
+        public virtual void MoveHandle(int i, Vector d) { }
+
+        /// <summary>The 4 corners of the box drawn from a to b: a, then (b.X, a.Y), b, (a.X, b.Y).</summary>
+        protected static Point[] Corners(Point a, Point b) => new[] { a, new Point(b.X, a.Y), b, new Point(a.X, b.Y) };
+
+        /// <summary>Moves corner i of the box drawn from a to b (see Corners): the opposite corner stays in place.</summary>
+        protected static void MoveCorner(ref Point a, ref Point b, int i, Vector d)
+        {
+            switch (i)
+            {
+                case 0: a += d; break;
+                case 1: b.X += d.X; a.Y += d.Y; break;
+                case 2: b += d; break;
+                case 3: a.X += d.X; b.Y += d.Y; break;
+            }
+        }
 
         /// <summary>Render layer: 0 blurs and masks, 1 spotlight, 2 drawings, 3 loupes (above everything).</summary>
         public virtual int Layer => 2;
@@ -69,17 +114,24 @@ namespace Kadr
     {
         readonly List<Point> _points = new List<Point>();
         readonly bool _highlighter;
-        readonly Pen _pen;
-        readonly Brush _dot;
+        Pen _pen;
+        Brush _dot;
 
         public StrokeAnnotation(Color color, double thickness, bool highlighter, Point start)
         {
             Color = color;
             _highlighter = highlighter;
             Thickness = highlighter ? thickness * 4 : thickness;
-            _pen = MakePen(Thickness, highlighter ? (byte)105 : (byte)255);
-            _dot = _pen.Brush;
+            Restyled();
             _points.Add(start);
+        }
+
+        public override SizeKind SizeKind => _highlighter ? SizeKind.Highlighter : SizeKind.Stroke;
+
+        protected override void Restyled()
+        {
+            _pen = MakePen(Thickness, _highlighter ? (byte)105 : (byte)255);
+            _dot = _pen.Brush;
         }
 
         public override void Update(Point p, bool shift)
@@ -145,8 +197,8 @@ namespace Kadr
     {
         public readonly ToolKind Kind;
         Point _start, _end;
-        readonly Pen _pen;
-        readonly Brush _fill;
+        Pen _pen;
+        Brush _fill;
 
         public ShapeAnnotation(ToolKind kind, Color color, double thickness, Point start)
         {
@@ -154,11 +206,28 @@ namespace Kadr
             Color = color;
             Thickness = thickness;
             _start = _end = start;
-            _pen = MakePen(thickness);
+            Restyled();
+        }
+
+        protected override void Restyled()
+        {
+            _pen = MakePen(Thickness);
             _fill = Brush();
         }
 
         public override bool IsValid => (_end - _start).Length >= 3;
+
+        bool IsSegment => Kind == ToolKind.Line || Kind == ToolKind.Arrow;
+
+        /// <summary>A line or an arrow: its two ends. A rectangle or an ellipse: the corners of its box.</summary>
+        public override IReadOnlyList<Point> Handles => IsSegment ? new[] { _start, _end } : Corners(_start, _end);
+
+        public override void MoveHandle(int i, Vector d)
+        {
+            if (!IsSegment) MoveCorner(ref _start, ref _end, i, d);
+            else if (i == 0) _start += d;
+            else _end += d;
+        }
 
         public override Rect Bounds
         {
@@ -269,8 +338,8 @@ namespace Kadr
     public sealed class TextAnnotation : Annotation
     {
         readonly Point _position;
-        readonly string _text;
-        readonly double _fontSize;
+        string _text;
+        double _fontSize;
         Geometry _geometry;
         Pen _halo;
         Brush _fill;
@@ -282,6 +351,22 @@ namespace Kadr
             _text = text;
             _fontSize = fontSize;
         }
+
+        public string Text => _text;
+        public double FontSize => _fontSize;
+        /// <summary>Top-left corner of the text, where it was typed (moves included).</summary>
+        public Point Origin => _position + _offset;
+
+        /// <summary>The text is typed again (double-click on it).</summary>
+        public void SetText(string text)
+        {
+            _text = text;
+            _geometry = null;
+        }
+
+        public override SizeKind SizeKind => SizeKind.Font;
+        protected override double Size { get => _fontSize; set => _fontSize = value; }
+        protected override void Restyled() => _geometry = null;
 
         public override bool IsValid => !string.IsNullOrWhiteSpace(_text);
 
@@ -339,7 +424,7 @@ namespace Kadr
     {
         Point _center;
         readonly int _number;
-        readonly double _radius;
+        double _radius;
 
         public StepAnnotation(Color color, Point center, int number, double radius)
         {
@@ -348,6 +433,9 @@ namespace Kadr
             _number = number;
             _radius = radius;
         }
+
+        public override SizeKind SizeKind => SizeKind.Step;
+        protected override double Size { get => _radius; set => _radius = value; }
 
         public override Rect Bounds => new Rect(_center.X - _radius, _center.Y - _radius, 2 * _radius, 2 * _radius);
         public override bool HitTest(Point p, double tol) => (p - _center).Length <= _radius + tol;
@@ -369,7 +457,7 @@ namespace Kadr
     public sealed class PixelateAnnotation : Annotation
     {
         readonly CaptureResult _cap;
-        readonly double _block;
+        double _block;
         Point _start, _end;
         BitmapSource _cache;
         Rect _cacheRect;
@@ -379,6 +467,20 @@ namespace Kadr
             _cap = cap;
             _block = Math.Max(4, block);
             _start = _end = start;
+        }
+
+        public override bool HasColor => false;
+        /// <summary>The thickness button sets the size of the blocks: larger blocks blur more.</summary>
+        public override SizeKind SizeKind => SizeKind.Block;
+        protected override double Size { get => _block; set => _block = Math.Max(4, value); }
+        protected override void Restyled() => _cache = null;
+
+        public override IReadOnlyList<Point> Handles => Corners(_start, _end);
+
+        public override void MoveHandle(int i, Vector d)
+        {
+            MoveCorner(ref _start, ref _end, i, d);
+            _cache = null;
         }
 
         /// <summary>Creates a pixelated area directly (used by the tests).</summary>
@@ -466,6 +568,10 @@ namespace Kadr
         }
 
         public override int Layer => 1;
+        public override bool HasColor => false;
+        public override SizeKind SizeKind => SizeKind.None;
+        public override IReadOnlyList<Point> Handles => Corners(_start, _end);
+        public override void MoveHandle(int i, Vector d) => MoveCorner(ref _start, ref _end, i, d);
         public Rect Hole => new Rect(_start, _end);
         public override bool IsValid => Hole.Width >= 4 && Hole.Height >= 4;
         public override Rect Bounds => Hole;
@@ -522,7 +628,7 @@ namespace Kadr
         public const double Zoom = 3;
         readonly CaptureResult _cap;
         readonly IReadOnlyList<Annotation> _world;
-        readonly double _radius;
+        double _radius;
         Point _source, _center;
         BitmapSource _crop;
         Int32Rect _cropRect;
@@ -546,6 +652,11 @@ namespace Kadr
         }
 
         public override int Layer => 3;
+        /// <summary>The thickness button sets the size of the bubble, and of its ring.</summary>
+        public override SizeKind SizeKind => SizeKind.Loupe;
+        protected override double Size { get => _radius; set => _radius = value; }
+        protected override double Extra { get => Thickness; set => Thickness = value; }
+        protected override void Restyled() => _cropFor = new Point(double.NaN, double.NaN); // the detail circle follows the bubble size
         public Point Source => _source;
         public Point Center => _center;
         public double Radius => _radius;

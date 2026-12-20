@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -21,6 +22,8 @@ namespace Kadr
         public DateTime Time;
         /// <summary>Measured durations (ms): inventory of monitors and windows, pixel copy.</summary>
         public long EnumMs, BlitMs;
+        /// <summary>A capture of the history opened again to annotate it: its place on the frozen screen (null: a real capture).</summary>
+        public Int32Rect? Reopened;
 
         public Rect Bounds => new Rect(0, 0, Width, Height);
 
@@ -103,6 +106,46 @@ namespace Kadr
             }
             return result;
         }
+
+        /// <summary>
+        /// Lays an image of the history on the frozen screen, centered on the monitor under the mouse (or else on a
+        /// monitor large enough), to annotate it again. Transparent parts are laid on white. False if no monitor can
+        /// hold it at its real size.
+        /// </summary>
+        public static bool Embed(CaptureResult cap, BitmapSource img, Point cursorPx)
+        {
+            int w = img.PixelWidth, h = img.PixelHeight;
+            bool Fits(Int32Rect m) => m.Width >= w && m.Height >= h;
+            var under = cap.MonitorAt(cursorPx);
+            Int32Rect? target = Fits(under) ? under : cap.Monitors.Where(Fits).OrderByDescending(m => (long)m.Width * m.Height).Cast<Int32Rect?>().FirstOrDefault();
+            if (target is not Int32Rect mon) return false;
+            var place = new Int32Rect(mon.X + (mon.Width - w) / 2, mon.Y + (mon.Height - h) / 2, w, h);
+
+            var src = new FormatConvertedBitmap(img, PixelFormats.Bgra32, null, 0);
+            var px = new byte[w * h * 4];
+            src.CopyPixels(px, w * 4, 0);
+            for (int y = 0; y < h; y++)
+            {
+                int d = (place.Y + y) * cap.Stride + place.X * 4, s = y * w * 4;
+                for (int x = 0; x < w; x++, d += 4, s += 4)
+                {
+                    int a = px[s + 3];
+                    cap.Pixels[d] = (byte)((px[s] * a + 255 * (255 - a)) / 255);
+                    cap.Pixels[d + 1] = (byte)((px[s + 1] * a + 255 * (255 - a)) / 255);
+                    cap.Pixels[d + 2] = (byte)((px[s + 2] * a + 255 * (255 - a)) / 255);
+                }
+            }
+            var image = BitmapSource.Create(cap.Width, cap.Height, 96, 96, PixelFormats.Bgr32, null, cap.Pixels, cap.Stride);
+            image.Freeze();
+            cap.Image = image;
+            cap.Reopened = place;
+            cap.Time = DateTime.Now;
+            return true;
+        }
+
+        /// <summary>Can an image of this size be annotated again on one of the monitors (at its real size)?</summary>
+        public static bool FitsOnAMonitor(int width, int height) =>
+            System.Windows.Forms.Screen.AllScreens.Any(s => s.Bounds.Width >= width && s.Bounds.Height >= height);
 
         static void CollectMonitors(CaptureResult r)
         {

@@ -168,6 +168,7 @@ namespace Kadr
                 Toast.Show(clip.IsVideo ? "Vidéo enregistrée" : "GIF enregistré", $"{folder}\\{System.IO.Path.GetFileName(dest)} · {Recorder.FormatSize(new FileInfo(dest).Length)}",
                            4000, "Afficher", () => ImageActions.ShowInFolder(dest));
                 Log.Write($"Enregistrement gardé : {dest} ({startMs}–{endMs} ms)");
+                ImageActions.RaiseHistoryChanged(dest); // the history lists the kept videos and GIFs too
                 return dest;
             }
             catch (Exception ex)
@@ -287,6 +288,18 @@ namespace Kadr
         static int Query(BitmapMetadata m, string q)
         {
             try { return m?.GetQuery(q) is object v ? Convert.ToInt32(v) : 0; } catch { return 0; }
+        }
+
+        /// <summary>Size and length of a GIF from its metadata alone, without compositing its frames (history).</summary>
+        public static (int Width, int Height, long DurationMs) Probe(string path)
+        {
+            using var fs = File.OpenRead(path);
+            var dec = new GifBitmapDecoder(fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            int w = Query(dec.Metadata, "/logscrdesc/Width"), h = Query(dec.Metadata, "/logscrdesc/Height");
+            if (w <= 0 || h <= 0) { w = dec.Frames[0].PixelWidth; h = dec.Frames[0].PixelHeight; }
+            long ms = 0;
+            foreach (var frame in dec.Frames) ms += Math.Max(2, Query(frame.Metadata as BitmapMetadata, "/grctlext/Delay")) * 10L;
+            return (w, h, ms);
         }
 
         public IEnumerable<(byte[] Bgra, long TimeMs)> Frames()

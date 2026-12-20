@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -23,6 +24,20 @@ namespace Kadr
         public string FilePath { get; init; }
         public DateTime Time { get; init; }
         public string Title => Time.ToString("d MMM yyyy · HH:mm:ss", Fr);
+        /// <summary>A capture (Images\Kadr), or a video or a GIF kept from the editor (Vidéos\Kadr).</summary>
+        public MediaKind Kind { get; init; } = MediaKind.Photo;
+        public bool IsPhoto => Kind == MediaKind.Photo;
+        /// <summary>What it is, for the search, the buttons and the notifications.</summary>
+        public string Noun => Kind switch { MediaKind.Video => "vidéo", MediaKind.Gif => "GIF", _ => "capture" };
+
+        string _badge = "";
+        /// <summary>On the thumbnail of a video or a GIF: its kind and its length.</summary>
+        public string Badge { get => _badge; set { _badge = value ?? ""; Changed(); Changed(nameof(HasBadge)); } }
+        public bool HasBadge => _badge.Length > 0;
+
+        /// <summary>Size in pixels (0 until the details are read).</summary>
+        public int PixelWidth { get; set; }
+        public int PixelHeight { get; set; }
 
         string _meta = "";
         public string Meta { get => _meta; set { _meta = value; Changed(); } }
@@ -57,7 +72,11 @@ namespace Kadr
             List.ItemsSource = _items;
             _view = CollectionViewSource.GetDefaultView(_items);
             _view.Filter = Matches;
+            FilterHost.Content = Ui.Segmented(new[] { "Tout", "Captures", "Vidéos et GIF" }, 0, SetFilter);
             Loaded += (s, e) => { Reload(); SearchBox.Focus(); };
+            Action<HistoryItem> ready = item => { if (item == Selected) UpdateButtons(); };
+            ItemReady += ready;
+            Closed += (s, e) => ItemReady -= ready;
             UpdateButtons();
         }
 
@@ -65,19 +84,21 @@ namespace Kadr
         {
             string selected = (List.SelectedItem as HistoryItem)?.FilePath;
             _items.Clear();
+            // Captures, then the videos and GIFs kept from the editor, newest first
+            var files = new List<(FileInfo File, MediaKind Kind)>();
             if (Directory.Exists(Paths.HistoryDir))
-            {
-                var files = new DirectoryInfo(Paths.HistoryDir).EnumerateFiles()
-                    .Where(f => f.Extension.Equals(".png", StringComparison.OrdinalIgnoreCase) || f.Extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase))
-                    .OrderByDescending(f => f.LastWriteTime)
-                    .Take(500)
-                    .ToList();
-                foreach (var f in files) _items.Add(new HistoryItem { FilePath = f.FullName, Time = CaptureTime(f) });
-                foreach (var item in _items) _ = LoadDetailsAsync(item);
-            }
+                files.AddRange(new DirectoryInfo(Paths.HistoryDir).EnumerateFiles().Where(f => HasExtension(f, ".png", ".jpg")).Select(f => (f, MediaKind.Photo)));
+            if (Directory.Exists(Paths.RecordDir))
+                files.AddRange(new DirectoryInfo(Paths.RecordDir).EnumerateFiles().Where(f => HasExtension(f, ".mp4", ".gif"))
+                                                                .Select(f => (f, HasExtension(f, ".mp4") ? MediaKind.Video : MediaKind.Gif)));
+            foreach (var (f, kind) in files.Select(x => (x.File, x.Kind, Time: CaptureTime(x.File))).OrderByDescending(x => x.Time).Take(500).Select(x => (x.File, x.Kind)))
+                _items.Add(new HistoryItem { FilePath = f.FullName, Time = CaptureTime(f), Kind = kind });
+            foreach (var item in _items) _ = LoadDetailsAsync(item);
             if (selected != null) List.SelectedItem = _items.FirstOrDefault(i => i.FilePath == selected);
             UpdateCount();
         }
+
+        static bool HasExtension(FileInfo f, params string[] extensions) => extensions.Any(x => f.Extension.Equals(x, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Capture time, read from a legacy "Kadr_yyyy-mm-dd_hh-mm-ss" name (otherwise the file date).</summary>
         static DateTime CaptureTime(FileInfo f)
@@ -91,6 +112,14 @@ namespace Kadr
 
         static async Task LoadDetailsAsync(HistoryItem item)
         {
+            if (!item.IsPhoto)
+            {
+                var media = await Task.Run(() => MediaDetails(item));
+                item.Thumb = media.Thumb;
+                item.Meta = media.Meta;
+                item.Badge = media.Badge;
+                return;
+            }
             var details = await Task.Run(() =>
             {
                 try
@@ -115,32 +144,107 @@ namespace Kadr
                     string ocrFile = Paths.OcrFileFor(item.FilePath);
                     string text = File.Exists(ocrFile) ? File.ReadAllText(ocrFile) : "";
                     string meta = $"{w} × {h} px · {FormatSize(size)}";
-                    return (thumb, meta, text);
+                    return (thumb, meta, text, w, h);
                 }
                 catch (Exception ex)
                 {
                     Log.Write("Historique, lecture de " + item.FilePath + " : " + ex.Message);
-                    return ((BitmapImage)null, "Fichier illisible", "");
+                    return ((BitmapImage)null, "Fichier illisible", "", 0, 0);
                 }
             });
             item.Thumb = details.Item1;
             item.Meta = details.Item2;
             item.OcrText = details.Item3;
+            item.PixelWidth = details.Item4;
+            item.PixelHeight = details.Item5;
+            ItemReady?.Invoke(item);
+        }
+
+        /// <summary>The details of an item are read (its size decides whether it can be annotated again).</summary>
+        static event Action<HistoryItem> ItemReady;
+
+        /// <summary>Video or GIF: first frame, length, size (the file is only partly read).</summary>
+        static (ImageSource Thumb, string Meta, string Badge) MediaDetails(HistoryItem item)
+        {
+            try
+            {
+                BitmapSource thumb;
+                int w, h;
+                long ms;
+                if (item.Kind == MediaKind.Video)
+                {
+                    using var video = new VideoReader(item.FilePath);
+                    w = video.Width;
+                    h = video.Height;
+                    ms = (long)video.Duration.TotalMilliseconds;
+                    var px = video.ReadFrame(out _);
+                    thumb = px == null ? null : Thumbnail(BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, px, w * 4));
+                }
+                else
+                {
+                    (w, h, ms) = GifReader.Probe(item.FilePath);
+                    var first = new BitmapImage();
+                    first.BeginInit();
+                    first.UriSource = new Uri(item.FilePath);
+                    first.DecodePixelWidth = Math.Min(480, Math.Max(1, w));
+                    first.CacheOption = BitmapCacheOption.OnLoad;
+                    first.EndInit();
+                    first.Freeze();
+                    thumb = first;
+                }
+                string length = FormatDuration(ms);
+                string meta = $"{(item.Kind == MediaKind.Video ? "Vidéo" : "GIF")} · {length} · {w} × {h} px · {FormatSize(new FileInfo(item.FilePath).Length)}";
+                return (thumb, meta, (item.Kind == MediaKind.Video ? "▶ " : "GIF · ") + length);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Historique, lecture de " + item.FilePath + " : " + ex.Message);
+                return (null, "Fichier illisible", item.Kind == MediaKind.Video ? "▶" : "GIF");
+            }
+        }
+
+        /// <summary>Downscaled copy (480 px wide at most), ready to be shown from another thread.</summary>
+        static BitmapSource Thumbnail(BitmapSource full)
+        {
+            double k = Math.Min(1.0, 480.0 / Math.Max(1, full.PixelWidth));
+            var small = new WriteableBitmap(new TransformedBitmap(full, new ScaleTransform(k, k)));
+            small.Freeze();
+            return small;
+        }
+
+        /// <summary>0:07, 1:24, 1:02:05.</summary>
+        internal static string FormatDuration(long ms)
+        {
+            var t = TimeSpan.FromMilliseconds(Math.Max(0, ms));
+            return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
         }
 
         static string FormatSize(long bytes) =>
             bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.0} Mo" : $"{Math.Max(1, bytes / 1024)} Ko";
 
+        /// <summary>0: everything, 1: captures only, 2: videos and GIFs only.</summary>
+        int _filter;
+
+        void SetFilter(int filter)
+        {
+            _filter = filter;
+            _view.Refresh();
+            UpdateCount();
+            UpdateButtons();
+        }
+
         bool Matches(object o)
         {
+            var item = (HistoryItem)o;
+            if ((_filter == 1 && !item.IsPhoto) || (_filter == 2 && item.IsPhoto)) return false;
             string q = SearchBox.Text.Trim();
             if (q.Length == 0) return true;
-            var item = (HistoryItem)o;
             var cmp = CultureInfo.InvariantCulture.CompareInfo;
             const CompareOptions opts = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
             return cmp.IndexOf(item.OcrText, q, opts) >= 0
                 || cmp.IndexOf(Path.GetFileName(item.FilePath), q, opts) >= 0
-                || cmp.IndexOf(item.Title, q, opts) >= 0;
+                || cmp.IndexOf(item.Title, q, opts) >= 0
+                || cmp.IndexOf(item.Noun, q, opts) >= 0;
         }
 
         void OnSearchChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
@@ -153,11 +257,18 @@ namespace Kadr
         void UpdateCount()
         {
             int shown = _items.Count(Matches);
+            int photos = _items.Count(i => i.IsPhoto), media = _items.Count - photos;
             string q = SearchBox.Text.Trim();
-            CountText.Text = q.Length == 0
-                ? $"{_items.Count} capture{(_items.Count > 1 ? "s" : "")} · Images\\Kadr"
-                : $"{shown} capture{(shown > 1 ? "s" : "")} contien{(shown > 1 ? "nent" : "t")} « {q} »";
-            EmptyText.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            string Captures(int n) => $"{n} capture{(n > 1 ? "s" : "")}";
+            string Media(int n) => n == 1 ? "1 vidéo ou GIF" : $"{n} vidéos et GIF";
+            CountText.Text = q.Length > 0 ? $"{shown} résultat{(shown > 1 ? "s" : "")} pour « {q} »"
+                           : _filter == 1 ? Captures(photos) + " · Images\\Kadr"
+                           : _filter == 2 ? Media(media) + " · Vidéos\\Kadr"
+                           : Captures(photos) + (media > 0 ? " · " + Media(media) : " · Images\\Kadr");
+            EmptyText.Text = _filter == 2
+                ? "Aucune vidéo ni aucun GIF gardé pour l'instant.\nAprès un enregistrement, « Enregistrer » les range ici."
+                : "Aucune capture pour l'instant.\nAppuyez sur Impr. écran, tracez une zone, puis Entrée.";
+            EmptyText.Visibility = shown == 0 && q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         HistoryItem Selected => List.SelectedItem as HistoryItem;
@@ -168,14 +279,38 @@ namespace Kadr
         {
             bool any = Selected != null;
             CopyButton.IsEnabled = TextButton.IsEnabled = PinButton.IsEnabled = OpenButton.IsEnabled = ShowButton.IsEnabled = DeleteButton.IsEnabled = any;
-            if (any) TextButton.IsEnabled = !string.IsNullOrWhiteSpace(Selected.OcrText);
+            AnnotateButton.IsEnabled = any;
+            AnnotateButton.ToolTip = "Rouvrir la capture dans l'écran de capture pour l'annoter (l'originale reste)";
+            if (any)
+            {
+                TextButton.IsEnabled = Selected.IsPhoto && !string.IsNullOrWhiteSpace(Selected.OcrText);
+                PinButton.IsEnabled = Selected.IsPhoto;
+                bool fits = Selected.PixelWidth > 0 && ScreenCapture.FitsOnAMonitor(Selected.PixelWidth, Selected.PixelHeight);
+                AnnotateButton.IsEnabled = Selected.IsPhoto && fits;
+                if (Selected.IsPhoto && Selected.PixelWidth > 0 && !fits)
+                    AnnotateButton.ToolTip = $"Trop grande pour être annotée à l'écran ({Selected.PixelWidth} × {Selected.PixelHeight} px)";
+            }
+            CopyButton.Content = Selected?.Kind switch { MediaKind.Video => "Copier la vidéo", MediaKind.Gif => "Copier le GIF", _ => "Copier l'image" };
         }
 
         void OnCopy(object sender, RoutedEventArgs e)
         {
             if (Selected == null) return;
+            if (!Selected.IsPhoto)
+            {
+                // The file itself: it pastes into Discord, a conversation, an e-mail or a folder
+                ImageActions.CopyFile(Selected.FilePath);
+                Toast.Show(Selected.Kind == MediaKind.Video ? "Vidéo copiée" : "GIF copié", "Collez-la dans une conversation, un e-mail ou un dossier.");
+                return;
+            }
             ImageActions.CopyImage(ImageActions.LoadFile(Selected.FilePath));
             Toast.Show("Image copiée", Selected.Title);
+        }
+
+        void OnAnnotate(object sender, RoutedEventArgs e)
+        {
+            if (Selected == null || !Selected.IsPhoto) return;
+            (Application.Current as App)?.Annotate(Selected.FilePath);
         }
 
         void OnCopyText(object sender, RoutedEventArgs e)
@@ -187,7 +322,7 @@ namespace Kadr
 
         void OnPin(object sender, RoutedEventArgs e)
         {
-            if (Selected == null) return;
+            if (Selected == null || !Selected.IsPhoto) return;
             var img = ImageActions.LoadFile(Selected.FilePath);
             Native.GetCursorPos(out var p);
             new PinWindow(img, p.X - img.PixelWidth / 2, p.Y - img.PixelHeight / 2).Show();
@@ -207,8 +342,9 @@ namespace Kadr
 
         void OnOpenFolder(object sender, RoutedEventArgs e)
         {
-            Directory.CreateDirectory(Paths.HistoryDir);
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Paths.HistoryDir}\"") { UseShellExecute = true });
+            string dir = _filter == 2 ? Paths.RecordDir : Paths.HistoryDir;
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
         }
 
         void OnDelete(object sender, RoutedEventArgs e)
@@ -226,7 +362,8 @@ namespace Kadr
                 _items.Remove(item);
                 if (_items.Count > 0) List.SelectedIndex = Math.Min(index, _items.Count - 1);
                 UpdateCount();
-                Toast.Show("Capture mise à la corbeille", "Vous pouvez la restaurer depuis la Corbeille de Windows.");
+                Toast.Show(item.Kind switch { MediaKind.Video => "Vidéo mise à la corbeille", MediaKind.Gif => "GIF mis à la corbeille", _ => "Capture mise à la corbeille" },
+                           "Vous pouvez la restaurer depuis la Corbeille de Windows.");
             }
             catch (Exception ex)
             {
@@ -244,6 +381,13 @@ namespace Kadr
 
         /// <summary>For the self-test: fills the window without showing it.</summary>
         internal void TestSearch(string q) => SearchBox.Text = q;
+        internal IReadOnlyList<HistoryItem> TestItems => _items;
+        internal IReadOnlyList<HistoryItem> TestShown => _items.Where(Matches).ToList();
+        internal void TestFilter(int filter) => SetFilter(filter);
+        internal void TestSelect(HistoryItem item) => List.SelectedItem = item;
+        internal (string Copy, bool Text, bool Pin) TestButtons => (CopyButton.Content as string, TextButton.IsEnabled, PinButton.IsEnabled);
+        internal bool TestAnnotateEnabled => AnnotateButton.IsEnabled;
+        internal string TestCount => CountText.Text;
 
         internal FrameworkElement PreviewRoot => Root;
     }

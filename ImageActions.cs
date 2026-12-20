@@ -152,6 +152,9 @@ namespace Kadr
 
         public static event Action<string> HistoryChanged;
 
+        /// <summary>A file joined the history from elsewhere (a video or a GIF kept from the editor).</summary>
+        public static void RaiseHistoryChanged(string path) => HistoryChanged?.Invoke(path);
+
         /// <summary>Stores the capture in the history, then reads its text (local OCR) for search.</summary>
         public static Task SaveToHistoryAsync(BitmapSource img, DateTime time, string knownText = null)
         {

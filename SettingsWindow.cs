@@ -499,7 +499,11 @@ namespace Kadr
                 Ui.Row("Trait autour de la zone", "Désactivé, la zone reste marquée par ses poignées (les points aux coins et au milieu des bords).",
                        Ui.Switch(_s.ShowSelectionBorder, on => { _s.ShowSelectionBorder = on; Changed(); })),
                 Ui.Row("Lignes qui suivent la souris", "Les deux grands traits, horizontal et vertical, pendant le tracé de la zone. La loupe reste.",
-                       Ui.Switch(_s.ShowCrosshair, on => { _s.ShowCrosshair = on; Changed(); }))));
+                       Ui.Switch(_s.ShowCrosshair, on => { _s.ShowCrosshair = on; Changed(); })),
+                Ui.Row("Retardateur", "Le temps d'ouvrir un menu avant que l'écran se fige : menu de l'icône de Kadr et raccourci « Capture avec retardateur ». "
+                       + "En bas de l'écran de capture, les boutons 3 s, 5 s et 10 s le changent aussi.",
+                       Ui.Segmented(new[] { "3 s", "5 s", "10 s" }, _s.CaptureDelay switch { <= 3 => 0, <= 5 => 1, _ => 2 },
+                                    i => { _s.CaptureDelay = new[] { 3, 5, 10 }[i]; Changed(); }))));
             Add(Ui.Caption("Vidéo et GIF"));
             Add(Ui.Group(
                 Ui.Row("Après un enregistrement", "Le montage permet de ne garder qu'un extrait, de copier sans enregistrer, ou de tout supprimer.",

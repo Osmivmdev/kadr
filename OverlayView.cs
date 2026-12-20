@@ -14,8 +14,8 @@ using System.Windows.Threading;
 
 namespace Kadr
 {
-    public enum CaptureMode { Region, LastRegion, FullScreen, Scroll, Video, Gif, Recipe }
-    public enum OverlayAction { Enter, Copy, Save, Pin, Ocr, Cancel, Scroll, Video, Gif, Recipe, Settings }
+    public enum CaptureMode { Region, LastRegion, FullScreen, Scroll, Video, Gif, Recipe, Reopen }
+    public enum OverlayAction { Enter, Copy, Save, Pin, Ocr, Cancel, Scroll, Video, Gif, Recipe, Settings, Delay }
     enum DragKind { None, NewSelection, Move, Resize, Draw, MoveAnnotation }
 
     /// <summary>
@@ -83,6 +83,8 @@ namespace Kadr
         bool _syncingHex;
         /// <summary>Recipe run as soon as the area is drawn (Recipe mode), or picked from the menu.</summary>
         public Recipe PendingRecipe { get; private set; }
+        /// <summary>Seconds of the timer picked in the bar before the capture (Delay action).</summary>
+        public int PendingDelay { get; private set; }
         public bool Redacting { get; private set; }
         readonly Dictionary<ToolKind, Button> _toolButtons = new Dictionary<ToolKind, Button>();
         Button _colorButton, _undoButton, _redoButton;
@@ -99,12 +101,36 @@ namespace Kadr
         public bool ShowMagnifier => Selection == null || _drag == DragKind.NewSelection || _drag == DragKind.Resize || Tool == ToolKind.Picker;
         public bool ShowCrosshair => _settings.ShowCrosshair && (Selection == null || _drag == DragKind.NewSelection);
 
-        double StrokePx => new[] { 2.0, 4.0, 7.0 }[ThicknessLevel] * Scale;
-        double FontPx => new[] { 16.0, 22.0, 30.0 }[ThicknessLevel] * Scale;
-        double StepRadiusPx => new[] { 11.0, 14.0, 18.0 }[ThicknessLevel] * Scale;
-        double BlockPx => new[] { 8.0, 12.0, 18.0 }[ThicknessLevel] * Scale;
-        double LoupeRadiusPx => new[] { 60.0, 80.0, 110.0 }[ThicknessLevel] * Scale;
-        double LoupeRingPx => Math.Max(2.0 * Scale, StrokePx * 0.75);
+        double StrokePx => SizeAt(SizeKind.Stroke, ThicknessLevel);
+        double FontPx => SizeAt(SizeKind.Font, ThicknessLevel);
+        double StepRadiusPx => SizeAt(SizeKind.Step, ThicknessLevel);
+        double BlockPx => SizeAt(SizeKind.Block, ThicknessLevel);
+        double LoupeRadiusPx => SizeAt(SizeKind.Loupe, ThicknessLevel);
+        double LoupeRingPx => LoupeRingAt(ThicknessLevel);
+
+        /// <summary>Size in pixels of an element of this kind at thickness level 0, 1 or 2.</summary>
+        double SizeAt(SizeKind kind, int level) => kind switch
+        {
+            SizeKind.Stroke => new[] { 2.0, 4.0, 7.0 }[level],
+            SizeKind.Highlighter => new[] { 2.0, 4.0, 7.0 }[level] * 4,
+            SizeKind.Font => new[] { 16.0, 22.0, 30.0 }[level],
+            SizeKind.Step => new[] { 11.0, 14.0, 18.0 }[level],
+            SizeKind.Block => new[] { 8.0, 12.0, 18.0 }[level],
+            SizeKind.Loupe => new[] { 60.0, 80.0, 110.0 }[level],
+            _ => 0
+        } * Scale;
+
+        double LoupeRingAt(int level) => Math.Max(2.0 * Scale, SizeAt(SizeKind.Stroke, level) * 0.75);
+
+        /// <summary>Thickness level (0 to 2) closest to the size of a placed element.</summary>
+        int LevelOf(Annotation a)
+        {
+            double size = a.Style.Size;
+            int best = 0;
+            for (int l = 1; l < 3; l++)
+                if (Math.Abs(SizeAt(a.SizeKind, l) - size) < Math.Abs(SizeAt(a.SizeKind, best) - size)) best = l;
+            return best;
+        }
 
         public OverlayView(CaptureResult cap, AppSettings settings, CaptureMode mode, Recipe recipe = null)
         {
@@ -163,6 +189,8 @@ namespace Kadr
                 var m = cap.MonitorAt(CursorPx);
                 Selection = new Rect(m.X, m.Y, m.Width, m.Height);
             }
+            else if (mode == CaptureMode.Reopen && cap.Reopened is Int32Rect again)
+                Selection = new Rect(again.X, again.Y, again.Width, again.Height); // a capture of the history, to annotate again
             else if (mode == CaptureMode.LastRegion && settings.LastW > 1 && settings.LastH > 1)
             {
                 var r = new Rect(settings.LastX - cap.OriginX, settings.LastY - cap.OriginY, settings.LastW, settings.LastH);
@@ -261,10 +289,22 @@ namespace Kadr
 
             if (Selection is Rect sel)
             {
+                // A handle of the selected (or hovered) element reshapes it: it goes before the area's handles.
+                if (Tool != ToolKind.Picker && HandleAt(px) is (Annotation owner, int index))
+                {
+                    SelectedAnnotation = owner;
+                    _mover = d => owner.MoveHandle(index, d);
+                    _lastPx = px;
+                    _moveTotal = new Vector();
+                    Begin(DragKind.MoveAnnotation);
+                    _annLayer.InvalidateVisual();
+                    return;
+                }
                 int h = HitHandle(dip);
                 if (h >= 0) { _handle = h; _selStart = sel; Begin(DragKind.Resize); return; }
                 if (Tool == ToolKind.Picker) { PickColor(px); return; }
                 var hit = HitAnnotation(px);
+                if (hit is TextAnnotation typed && e.ClickCount >= 2) { EditText(typed); return; }
                 if (hit != null)
                 {
                     // Dragging an element already placed moves it, whatever the chosen tool.
@@ -279,7 +319,7 @@ namespace Kadr
                 if (SelectedAnnotation != null) { SelectedAnnotation = null; _annLayer.InvalidateVisual(); }
                 if (Tool != ToolKind.None) { BeginAnnotation(px); return; }
                 if (sel.Contains(px)) { _selStart = sel; Begin(DragKind.Move); return; }
-                if (Annotations.Count > 0) return;
+                if (Annotations.Count > 0 || Mode == CaptureMode.Reopen) return;
                 Selection = null;
                 SetBarsVisible(false);
             }
@@ -300,13 +340,37 @@ namespace Kadr
             return null;
         }
 
+        /// <summary>Reshaping handle of the selected (or else hovered) element under this point.</summary>
+        (Annotation, int)? HandleAt(Point px)
+        {
+            double tol = 7 * Scale;
+            foreach (var a in new[] { SelectedAnnotation, HoverAnnotation })
+            {
+                if (a == null || !Annotations.Contains(a)) continue;
+                var hs = a.Handles;
+                for (int i = 0; i < hs.Count; i++)
+                    if (Math.Abs(hs[i].X - px.X) <= tol && Math.Abs(hs[i].Y - px.Y) <= tol) return (a, i);
+            }
+            return null;
+        }
+
+        /// <summary>Resize cursor matching the diagonal of a corner (the ends of a line simply move).</summary>
+        static Cursor HandleCursor(Annotation a, int i)
+        {
+            var hs = a.Handles;
+            if (hs.Count != 4) return Cursors.SizeAll;
+            var p = hs[i];
+            var opposite = hs[(i + 2) % 4];
+            return (p.X - opposite.X) * (p.Y - opposite.Y) >= 0 ? Cursors.SizeNWSE : Cursors.SizeNESW;
+        }
+
         /// <summary>Eyedropper: the color of the clicked pixel becomes the current color.</summary>
         void PickColor(Point px)
         {
             var c = Cap.GetPixel((int)px.X, (int)px.Y);
-            SetColor(c, remember: true, switchTool: false);
+            bool applied = SetColor(c, remember: true, switchTool: false);
             SetTool(_toolBeforePicker);
-            Flash($"Couleur {Theme.Hex(c)} choisie");
+            Flash(applied ? $"Couleur {Theme.Hex(c)} appliquée à l'élément choisi" : $"Couleur {Theme.Hex(c)} choisie");
         }
 
         void Begin(DragKind kind)
@@ -395,7 +459,8 @@ namespace Kadr
                     }
                     else
                     {
-                        var hov = Tool == ToolKind.Picker ? null : HitAnnotation(px);
+                        // On a handle of the hovered element (an ellipse's corner is off its outline), it stays hovered.
+                        var hov = Tool == ToolKind.Picker ? null : HandleAt(px)?.Item1 ?? HitAnnotation(px);
                         if (hov != HoverAnnotation) { HoverAnnotation = hov; _annLayer.InvalidateVisual(); }
                     }
                     UpdateCursor(dip);
@@ -418,7 +483,7 @@ namespace Kadr
             switch (kind)
             {
                 case DragKind.NewSelection:
-                    if (!_dragMoved && Hover is Int32Rect h) Selection = new Rect(h.X, h.Y, h.Width, h.Height);
+                    if (!_dragMoved && Hover is Int32Rect h) Selection = ClipRect(new Rect(h.X, h.Y, h.Width, h.Height));
                     if (Selection is Rect r && r.Width >= 2 && r.Height >= 2)
                     {
                         if (InstantMode) { _chrome.InvalidateVisual(); Request(InstantAction()); return; }
@@ -483,7 +548,9 @@ namespace Kadr
             if (Selection is Rect sel)
             {
                 int h = HitHandle(dip);
-                if (h >= 0) c = h == 0 || h == 4 ? Cursors.SizeNWSE : h == 2 || h == 6 ? Cursors.SizeNESW : h == 1 || h == 5 ? Cursors.SizeNS : Cursors.SizeWE;
+                var grip = Tool == ToolKind.Picker ? null : HandleAt(ToPx(dip));
+                if (grip is (Annotation owner, int index)) c = HandleCursor(owner, index);
+                else if (h >= 0) c = h == 0 || h == 4 ? Cursors.SizeNWSE : h == 2 || h == 6 ? Cursors.SizeNESW : h == 1 || h == 5 ? Cursors.SizeNS : Cursors.SizeWE;
                 else if (Tool == ToolKind.Picker) c = Cursors.Cross;
                 else if (HoverAnnotation != null) c = Cursors.SizeAll;
                 else if (Tool == ToolKind.Text) c = Cursors.IBeam;
@@ -496,10 +563,13 @@ namespace Kadr
 
         // ------------------------------------------------------------------ area geometry
 
+        /// <summary>Where the area can go: the whole frozen screen, or the image of the history opened again (it can be cropped, not enlarged).</summary>
+        Rect Limit => Cap.Reopened is Int32Rect r ? new Rect(r.X, r.Y, r.Width, r.Height) : Cap.Bounds;
+
         Rect ClipRect(Rect r)
         {
             r = new Rect(new Point(Math.Round(r.Left), Math.Round(r.Top)), new Point(Math.Round(r.Right), Math.Round(r.Bottom)));
-            r.Intersect(Cap.Bounds);
+            r.Intersect(Limit);
             return r.IsEmpty ? new Rect(0, 0, 0, 0) : r;
         }
 
@@ -518,8 +588,9 @@ namespace Kadr
 
         Rect MoveRect(Rect s, Vector d)
         {
-            double x = Math.Clamp(Math.Round(s.X + d.X), 0, Math.Max(0, Cap.Width - s.Width));
-            double y = Math.Clamp(Math.Round(s.Y + d.Y), 0, Math.Max(0, Cap.Height - s.Height));
+            var lim = Limit;
+            double x = Math.Clamp(Math.Round(s.X + d.X), lim.Left, Math.Max(lim.Left, lim.Right - s.Width));
+            double y = Math.Clamp(Math.Round(s.Y + d.Y), lim.Top, Math.Max(lim.Top, lim.Bottom - s.Height));
             return new Rect(x, y, s.Width, s.Height);
         }
 
@@ -672,7 +743,7 @@ namespace Kadr
         {
             if (_drag != DragKind.None || Annotations.Count > 0) return;
             var m = Cap.MonitorAt(CursorPx);
-            Selection = new Rect(m.X, m.Y, m.Width, m.Height);
+            Selection = ClipRect(new Rect(m.X, m.Y, m.Width, m.Height));
             EnterEditing();
         }
 
@@ -696,6 +767,12 @@ namespace Kadr
 
         void Request(OverlayAction action)
         {
+            if (Mode == CaptureMode.Reopen && action is OverlayAction.Scroll or OverlayAction.Video or OverlayAction.Gif)
+            {
+                // They work on the real screen, not on an image opened again
+                Flash("Défilement, vidéo et GIF : pas sur une capture rouverte");
+                return;
+            }
             if (_textBox != null) CommitText();
             SetRecipeMenuVisible(false);
             ActionRequested?.Invoke(action);
@@ -768,8 +845,66 @@ namespace Kadr
             _annLayer.InvalidateVisual();
         }
 
+        /// <summary>
+        /// Applies the chosen color or thickness to the selected element, undoable. While the wheel or the
+        /// brightness bar is being dragged, the changes add up into a single undo step.
+        /// Returns false when no selected element takes this change (the choice is then for the next drawings only).
+        /// </summary>
+        bool RestyleSelected(Color? color, int? level)
+        {
+            var a = SelectedAnnotation;
+            if (a == null || !Annotations.Contains(a)) return false;
+            bool takesColor = color.HasValue && a.HasColor, takesSize = level.HasValue && a.SizeKind != SizeKind.None;
+            if (!takesColor && !takesSize) return false;
+            var before = a.Style;
+            var after = before;
+            if (takesColor) after = after with { Color = color.Value };
+            if (takesSize) after = after with { Size = SizeAt(a.SizeKind, level.Value), Extra = a.SizeKind == SizeKind.Loupe ? LoupeRingAt(level.Value) : before.Extra };
+            if (after == before) return true;
+            a.Style = after;
+            if (_liveColor && _liveEdit is (Annotation target, Edit edit) && target == a && _undo.Count > 0 && _undo.Peek() == edit)
+                edit.Redo = () => a.Style = after;
+            else
+            {
+                PushEdit(() => a.Style = before, () => a.Style = after);
+                _liveEdit = _liveColor ? (a, _undo.Peek()) : null;
+            }
+            _annLayer.InvalidateVisual();
+            return true;
+        }
+
+        /// <summary>The wheel or the brightness bar is being dragged (its color changes make one undo step).</summary>
+        bool _liveColor;
+        (Annotation, Edit)? _liveEdit;
+
+        void SetLiveColor(bool on)
+        {
+            _liveColor = on;
+            if (!on) _liveEdit = null;
+        }
+
+        /// <summary>Double-click on a text: it can be typed again, in place, with its color and size.</summary>
+        void EditText(TextAnnotation t)
+        {
+            if (_textBox != null) CommitText();
+            int i = Annotations.IndexOf(t);
+            if (i < 0) return;
+            if (_drag != DragKind.None) CancelDrag();
+            Annotations.RemoveAt(i); // hidden while it is edited; put back by CommitText or CancelText
+            _editing = t;
+            _editingIndex = i;
+            SelectedAnnotation = null;
+            HoverAnnotation = null;
+            _annLayer.InvalidateVisual();
+            StartText(t.Origin, t.Color, t.FontSize, t.Text);
+        }
+
+        TextAnnotation _editing;
+        int _editingIndex;
+
         public void Undo()
         {
+            if (_textBox != null) CommitText();
             if (_undo.Count == 0) return;
             var e = _undo.Pop();
             e.Undo();
@@ -781,6 +916,7 @@ namespace Kadr
 
         public void Redo()
         {
+            if (_textBox != null) CommitText();
             if (_redo.Count == 0) return;
             var e = _redo.Pop();
             e.Redo();
@@ -789,16 +925,17 @@ namespace Kadr
             UpdateToolButtons();
         }
 
-        void StartText(Point px)
+        /// <summary>Opens the text box at px: a new text, or (with text) a placed text typed again.</summary>
+        void StartText(Point px, Color? color = null, double? fontPx = null, string text = null)
         {
             _textPos = px;
-            var brush = new SolidColorBrush(CurrentColor);
+            var brush = new SolidColorBrush(color ?? CurrentColor);
             _textBox = new TextBox
             {
                 MinWidth = 60,
                 FontFamily = new FontFamily("Segoe UI"),
                 FontWeight = FontWeights.SemiBold,
-                FontSize = FontPx / Scale,
+                FontSize = (fontPx ?? FontPx) / Scale,
                 Foreground = brush,
                 CaretBrush = brush,
                 Background = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)),
@@ -807,6 +944,11 @@ namespace Kadr
                 Padding = new Thickness(0),
                 AcceptsReturn = true
             };
+            if (text != null)
+            {
+                _textBox.Text = text;
+                _textBox.CaretIndex = text.Length;
+            }
             Canvas.SetLeft(_textBox, px.X / Scale - 3);
             Canvas.SetTop(_textBox, px.Y / Scale - 1);
             _textBox.PreviewKeyDown += OnTextKey;
@@ -816,7 +958,7 @@ namespace Kadr
 
         void OnTextKey(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape) { RemoveTextBox(); e.Handled = true; }
+            if (e.Key == Key.Escape) { CancelText(); e.Handled = true; }
             else if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { CommitText(); e.Handled = true; }
         }
 
@@ -825,7 +967,38 @@ namespace Kadr
             if (_textBox == null) return;
             string text = _textBox.Text.TrimEnd();
             RemoveTextBox();
+            if (_editing is TextAnnotation t)
+            {
+                // A placed text typed again: same element, so Ctrl+Z puts the previous words back.
+                int i = Math.Min(_editingIndex, Annotations.Count);
+                _editing = null;
+                string old = t.Text;
+                if (text.Length == 0) PushEdit(() => Annotations.Insert(Math.Min(i, Annotations.Count), t), () => Annotations.Remove(t));
+                else
+                {
+                    Annotations.Insert(i, t);
+                    if (text != old)
+                    {
+                        t.SetText(text);
+                        PushEdit(() => t.SetText(old), () => t.SetText(text));
+                    }
+                }
+                _annLayer.InvalidateVisual();
+                return;
+            }
             if (text.Length > 0) AddAnnotation(new TextAnnotation(CurrentColor, _textPos, text, FontPx));
+        }
+
+        /// <summary>Esc in the text box: a new text is dropped, a text being typed again stays as it was.</summary>
+        void CancelText()
+        {
+            var t = _editing;
+            int i = _editingIndex;
+            _editing = null;
+            RemoveTextBox();
+            if (t == null) return;
+            Annotations.Insert(Math.Min(i, Annotations.Count), t);
+            _annLayer.InvalidateVisual();
         }
 
         void RemoveTextBox()
@@ -840,13 +1013,21 @@ namespace Kadr
         {
             if (_textBox != null) CommitText();
             if (tool == ToolKind.Picker && Tool != ToolKind.Picker) _toolBeforePicker = Tool == ToolKind.None ? ToolKind.Arrow : Tool;
+            // Taking a drawing tool means drawing something new: the selected element no longer follows the color.
+            // (Back from the eyedropper, it stays selected: the picked color may have gone to it.)
+            if (tool != Tool && tool != ToolKind.None && tool != ToolKind.Picker && Tool != ToolKind.Picker && SelectedAnnotation != null)
+            {
+                SelectedAnnotation = null;
+                _annLayer.InvalidateVisual();
+            }
             Tool = tool;
             UpdateToolButtons();
             UpdateCursor(Mouse.GetPosition(_surface));
         }
 
         /// <param name="remember">Free color (wheel, code, eyedropper): kept among the recent colors.</param>
-        void SetColor(Color c, bool remember = false, bool switchTool = true)
+        /// <returns>True if the color went to the selected element too.</returns>
+        bool SetColor(Color c, bool remember = false, bool switchTool = true)
         {
             CurrentColor = c;
             _colorDot.Fill = new SolidColorBrush(c);
@@ -859,14 +1040,25 @@ namespace Kadr
                 if (_settings.CustomColors.Count > 6) _settings.CustomColors.RemoveRange(6, _settings.CustomColors.Count - 6);
             }
             SyncPicker();
+            if (RestyleSelected(c, null))
+            {
+                if (!_liveColor) Flash("Couleur appliquée à l'élément choisi");
+                return true;
+            }
             if (switchTool && (Tool == ToolKind.None || Tool == ToolKind.Pixelate || Tool == ToolKind.Spotlight)) SetTool(ToolKind.Arrow);
+            return false;
         }
 
+        /// <summary>Next thickness; with an element selected, it goes from that element's own thickness and applies to it.</summary>
         void CycleThickness()
         {
-            ThicknessLevel = (ThicknessLevel + 1) % 3;
+            var a = SelectedAnnotation;
+            bool own = a != null && Annotations.Contains(a) && a.SizeKind != SizeKind.None;
+            ThicknessLevel = ((own ? LevelOf(a) : ThicknessLevel) + 1) % 3;
             _settings.Thickness = ThicknessLevel;
             UpdateThicknessIcon();
+            if (RestyleSelected(null, ThicknessLevel))
+                Flash(a is PixelateAnnotation ? "Flou de l'élément choisi changé" : "Taille de l'élément choisi changée");
         }
 
         void UpdateThicknessIcon() => _thicknessBar.Height = new[] { 2.0, 4.0, 7.0 }[ThicknessLevel];
@@ -904,7 +1096,7 @@ namespace Kadr
             AddTool(stack, ToolKind.Rectangle, Icons.Rectangle, "Rectangle (R)");
             AddTool(stack, ToolKind.Ellipse, Icons.Ellipse, "Ellipse (E)");
             AddTool(stack, ToolKind.Highlighter, Icons.Highlighter, "Surligneur (H)");
-            AddTool(stack, ToolKind.Text, Icons.Text, "Texte (T)");
+            AddTool(stack, ToolKind.Text, Icons.Text, "Texte (T) · double-clic sur un texte posé pour le réécrire");
             AddTool(stack, ToolKind.Step, Icons.Step, "Étape numérotée (N)");
             AddTool(stack, ToolKind.Spotlight, Icons.Spotlight, "Projecteur : éclaire une zone, assombrit le reste (S)");
             AddTool(stack, ToolKind.Loupe, Icons.Loupe, "Loupe : agrandit un détail dans une bulle (G)");
@@ -915,7 +1107,7 @@ namespace Kadr
             stack.Children.Add(Divider(false));
 
             _colorDot = new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(CurrentColor), Stroke = Brushes.White, StrokeThickness = 2 };
-            _colorButton = IconButton(_colorDot, "Couleur");
+            _colorButton = IconButton(_colorDot, "Couleur (va aussi à l'élément choisi)");
             _colorButton.Click += (s, e) => SetPaletteVisible(_palette.Visibility != Visibility.Visible);
             stack.Children.Add(_colorButton);
             var picker = IconButton(Icons.Make(Icons.Picker), "Pipette : prendre une couleur sur la capture (I)");
@@ -924,7 +1116,7 @@ namespace Kadr
             stack.Children.Add(picker);
 
             _thicknessBar = new Rectangle { Width = 18, Fill = Theme.Text, RadiusX = 1, RadiusY = 1 };
-            var thickness = IconButton(_thicknessBar, "Épaisseur (clic pour changer)");
+            var thickness = IconButton(_thicknessBar, "Épaisseur (clic pour changer ; va aussi à l'élément choisi)");
             thickness.Click += (s, e) => CycleThickness();
             UpdateThicknessIcon();
             stack.Children.Add(thickness);
@@ -1048,9 +1240,10 @@ namespace Kadr
                 if (_val < 0.15) _val = 1;
                 SetColor(Theme.FromHsv(_hue, _sat, _val));
             }
-            wheel.MouseLeftButtonDown += (s, e) => { wheel.CaptureMouse(); WheelAt(e.GetPosition(wheel)); e.Handled = true; };
+            wheel.MouseLeftButtonDown += (s, e) => { wheel.CaptureMouse(); SetLiveColor(true); WheelAt(e.GetPosition(wheel)); e.Handled = true; };
             wheel.MouseMove += (s, e) => { if (wheel.IsMouseCaptured) WheelAt(e.GetPosition(wheel)); };
-            wheel.MouseLeftButtonUp += (s, e) => { if (wheel.IsMouseCaptured) { wheel.ReleaseMouseCapture(); SetColor(CurrentColor, remember: true); RefreshRecent(); } };
+            wheel.MouseLeftButtonUp += (s, e) => { if (wheel.IsMouseCaptured) { wheel.ReleaseMouseCapture(); SetLiveColor(false); SetColor(CurrentColor, remember: true); RefreshRecent(); } };
+            wheel.LostMouseCapture += (s, e) => SetLiveColor(false);
             stack.Children.Add(wheel);
 
             // Brightness
@@ -1064,9 +1257,10 @@ namespace Kadr
                 _val = Math.Clamp(p.X / Math.Max(1, value.ActualWidth), 0, 1);
                 SetColor(Theme.FromHsv(_hue, _sat, _val));
             }
-            value.MouseLeftButtonDown += (s, e) => { value.CaptureMouse(); ValueAt(e.GetPosition(value)); e.Handled = true; };
+            value.MouseLeftButtonDown += (s, e) => { value.CaptureMouse(); SetLiveColor(true); ValueAt(e.GetPosition(value)); e.Handled = true; };
             value.MouseMove += (s, e) => { if (value.IsMouseCaptured) ValueAt(e.GetPosition(value)); };
-            value.MouseLeftButtonUp += (s, e) => { if (value.IsMouseCaptured) { value.ReleaseMouseCapture(); SetColor(CurrentColor, remember: true); RefreshRecent(); } };
+            value.MouseLeftButtonUp += (s, e) => { if (value.IsMouseCaptured) { value.ReleaseMouseCapture(); SetLiveColor(false); SetColor(CurrentColor, remember: true); RefreshRecent(); } };
+            value.LostMouseCapture += (s, e) => SetLiveColor(false);
             stack.Children.Add(value);
 
             // Hex code and eyedropper
@@ -1192,6 +1386,20 @@ namespace Kadr
             full.Click += (s, e) => SelectMonitor();
             row.Children.Add(full);
             row.Children.Add(Divider(true));
+            // Timer: the screen unfreezes, a countdown leaves time to open a menu, then the capture screen comes back
+            var timer = Icons.Themed(Icons.Timer, "KadrMuted", 16); // not in a button: Make would find no color to take
+            timer.Margin = new Thickness(6, 0, 2, 0);
+            timer.VerticalAlignment = VerticalAlignment.Center;
+            timer.ToolTip = "Retardateur";
+            row.Children.Add(timer);
+            foreach (int seconds in new[] { 3, 5, 10 })
+            {
+                var b = new Button { Style = FindStyle("KadrActionButton"), Content = new TextBlock { Text = $"{seconds} s", VerticalAlignment = VerticalAlignment.Center }, Padding = new Thickness(8, 0, 8, 0),
+                                     ToolTip = $"Capturer dans {seconds} secondes : le temps d'ouvrir un menu ou de survoler ce qu'il faut montrer" };
+                b.Click += (s, e) => RequestDelay(seconds);
+                row.Children.Add(b);
+            }
+            row.Children.Add(Divider(true));
             var gear = IconButton(Icons.Make(Icons.Gear), "Réglages (Ctrl+,)");
             gear.Click += (s, e) => Request(OverlayAction.Settings);
             row.Children.Add(gear);
@@ -1227,6 +1435,14 @@ namespace Kadr
             _startBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var size = _startBar.DesiredSize;
             Place(_startBar, Math.Round(mon.Left + (mon.Width - size.Width) / 2), Math.Round(mon.Bottom - size.Height - 34), size, Scale);
+        }
+
+        /// <summary>Timer from the bar before the capture: remembered for the tray menu and its shortcut.</summary>
+        void RequestDelay(int seconds)
+        {
+            PendingDelay = seconds;
+            _settings.CaptureDelay = seconds;
+            Request(OverlayAction.Delay);
         }
 
         void SetMode(CaptureMode mode)
@@ -1370,6 +1586,43 @@ namespace Kadr
             FinishDrag();
         }
         internal void TestDeleteSelected() => DeleteSelected();
+        internal void TestSelect(Annotation a) { SelectedAnnotation = a; _annLayer.InvalidateVisual(); }
+        internal bool TestSetColor(Color c) => SetColor(c);
+        internal void TestCycleThickness() => CycleThickness();
+        internal int TestUndoCount => _undo.Count;
+        internal void TestDelay(int seconds) => RequestDelay(seconds);
+
+        /// <summary>Like dragging the wheel through several colors, then letting go.</summary>
+        internal void TestWheelDrag(params Color[] colors)
+        {
+            SetLiveColor(true);
+            foreach (var c in colors) SetColor(c);
+            SetLiveColor(false);
+            SetColor(CurrentColor, remember: true);
+        }
+
+        /// <summary>Like a mouse drag starting on a handle of the selected or hovered element (undoable); false if none is there.</summary>
+        internal bool TestDragHandle(Point px, Vector d)
+        {
+            if (HandleAt(px) is not (Annotation a, int i)) return false;
+            SelectedAnnotation = a;
+            a.MoveHandle(i, d);
+            PushEdit(() => a.MoveHandle(i, -d), () => a.MoveHandle(i, d));
+            _annLayer.InvalidateVisual();
+            return true;
+        }
+
+        /// <summary>Like a double-click on the text at px, then typing (null: Esc instead of Enter).</summary>
+        internal bool TestRetype(Point px, string text)
+        {
+            if (HitAnnotation(px) is not TextAnnotation t) return false;
+            EditText(t);
+            if (_textBox == null) return false;
+            if (text == null) { CancelText(); return true; }
+            _textBox.Text = text;
+            CommitText();
+            return true;
+        }
         internal void TestPick(Point px) { SetTool(ToolKind.Arrow); SetTool(ToolKind.Picker); PickColor(px); }
         internal void TestShowPalette() => SetPaletteVisible(true);
         internal void TestToggleAutoWindows() => ToggleAutoWindows();
@@ -1420,6 +1673,10 @@ namespace Kadr
                 b.Inflate(4 * _v.Scale, 4 * _v.Scale);
                 var pen = new Pen(Theme.Accent, 1.5 * _v.Scale) { DashStyle = new DashStyle(new[] { 3.0, 2.0 }, 0) };
                 dc.DrawRoundedRectangle(null, pen, b, 4 * _v.Scale, 4 * _v.Scale);
+                // Handles that reshape it: ends of a line or an arrow, corners of a shape, a blur or a spotlight
+                var ring = new Pen(Theme.Accent, 1.5 * _v.Scale);
+                foreach (var h in mark.Handles)
+                    dc.DrawEllipse(Brushes.White, ring, h, 4.5 * _v.Scale, 4.5 * _v.Scale);
             }
             dc.Pop();
         }
