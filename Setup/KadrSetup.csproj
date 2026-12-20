@@ -19,7 +19,7 @@
     <!-- 64-bit on 64-bit Windows: right Program Files folder and right registry view -->
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>0.4.2</Version>
+    <Version>0.5.0</Version>
     <Product>Kadr</Product>
     <Company>Kadr</Company>
     <!-- Name shown by Windows, notably in the administrator rights prompt -->

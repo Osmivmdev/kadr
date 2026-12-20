@@ -1,6 +1,6 @@
 # Version history
 
-## Next version
+## 0.5.0 — December 20, 2026
 
 - **Change an element already placed**: select it, then pick a color or a thickness, and it takes it (Ctrl+Z puts it back; dragging the color wheel makes a single undo step). Arrows, lines, rectangles, ellipses, blurs and spotlights get handles: drag one to reshape the element. A double-click on a text types it again, in place.
 - **Timer**: "3 s", "5 s" and "10 s" in the bar before the capture, Kadr's icon menu and a new "Capture avec retardateur" shortcut (none by default). A countdown at the bottom of the screen, absent from captures and never taking the keyboard, with "Maintenant" and cancel; then the capture screen opens on what was opened meanwhile. The delay is in Settings > Capture and video.

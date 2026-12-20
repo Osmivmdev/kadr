@@ -44,7 +44,7 @@ The version history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install Kadr
 
-Download `Kadr-Setup-0.4.2.exe` (2 MB) from the [Releases](../../releases/latest) and run it. Windows 10 (version 2004 or later) or Windows 11 is required.
+Download `Kadr-Setup-0.5.0.exe` (2 MB) from the [Releases](../../releases/latest) and run it. Windows 10 (version 2004 or later) or Windows 11 is required.
 
 Kadr relies on the **.NET 10 Desktop Runtime**, Microsoft's component for modern Windows apps. When it is missing, the installer downloads it from Microsoft (about 60 MB, once), checks that the file carries Microsoft's signature, then installs it (Windows asks for administrator rights). Kadr itself only connects to the Internet to check for updates.
 
@@ -58,7 +58,7 @@ Uninstalling (Settings > Apps) removes only the files put there by the installat
 For a deployment without any window:
 
 ```powershell
-.\Kadr-Setup-0.4.2.exe --quiet --launch
+.\Kadr-Setup-0.5.0.exe --quiet --launch
 ```
 
 Options: `--dir "D:\Tools\Kadr"`, `--no-default`, `--no-startup`, `--desktop`, `--no-runtime` (do not install .NET 10). A silent update keeps the appearance chosen in Kadr. The installation log is in `%TEMP%\Kadr-Setup.log`.
